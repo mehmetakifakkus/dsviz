@@ -15,6 +15,42 @@
     return 'new Node(' + n.data + (n.next ? ', ' + (typeof n.next === 'string' ? n.next : nodeText(n.next)) : '') + ')';
   }
 
+  // the JavaScript an expression is evaluated as: a letter 'a' becomes the engine's letter value __chr("a"),
+  // char(x) its conversion __toChar(x); "..." literals stay JavaScript strings (left alone, also inside them)
+  function jsText(code) {
+    return code.split(/("(?:[^"\\\n]|\\.)*")/).map(function(part, i) {
+      if (i % 2) return part;
+      return part.replace(/'(\\.|[^'\\\n])'/g, function(m, ch) {
+        if (ch.length === 2) ch = ch.charAt(1);
+        return '__chr(' + JSON.stringify(ch) + ')';
+      }).replace(/\bchar\s*\(/g, '__toChar(');
+    }).join('');
+  }
+
+  // print "a = " + a + b: a string literal is a part of its own, the values between them one expression each
+  // (a value part may have taken the literals after it, now that literals are expressions too)
+  function printParts(text) {
+    var parts = [], depth = 0, start = 0, inString = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (ch === '"' && text.charAt(i - 1) !== '\\') inString = !inString;
+      if (inString) continue;
+      if ('([{'.indexOf(ch) >= 0) depth++;
+      else if (')]}'.indexOf(ch) >= 0) depth--;
+      else if (ch === '+' && depth === 0) { parts.push(text.slice(start, i).trim()); start = i + 1; }
+    }
+    parts.push(text.slice(start).trim());
+    var out = [], values = [];
+    function flush() { if (values.length) out.push({ value: values.join(' + ') }); values = []; }
+    parts.forEach(function(part) {
+      var lit = /^"((?:[^"\\]|\\.)*)"$/.exec(part);
+      if (lit) { flush(); out.push({ literal: JSON.parse(part) }); }
+      else values.push(part);
+    });
+    flush();
+    return out;
+  }
+
   // a statement may stand for several (var a = 1, b = 2): such lists are spread out
   function flat(list) {
     var out = [];
@@ -229,10 +265,14 @@ print_statement = _ "print" !idChar _ first:print_item rest:( _ '+' _ print_item
     var items = [first].concat(rest.map(function(r){ return r[3]; }));
     var line = location().start.line;
 
-    var list = items.map(function(item){
-      return item.type == 'Literal'
-          ? {'subtype': 'string', 'text': item.value, 'lineNumber': line}
-          : {'subtype': 'var', 'text': item.text, 'lineNumber': line};
+    var list = [];
+    items.forEach(function(item){
+      if(item.type == 'Literal')
+        list.push({'subtype': 'string', 'text': item.value, 'lineNumber': line});
+      else
+        printParts(item.text).forEach(function(part){
+          list.push(part.literal !== undefined ? {'subtype': 'string', 'text': part.literal, 'lineNumber': line} : {'subtype': 'var', 'text': part.value, 'lineNumber': line});
+        });
     });
 
     return {'type':'print', 'list': list, 'lineNumber': line}
@@ -327,7 +367,7 @@ free_item
 /////////////////////////////////////////////////////////////////   Mathematical Operations
 
 expression_statement = head:Term tail:(_ ("+" / "-") _ Term)* {  	    
-   	return {'type':'expression', '#evaluation': 0, 'text':text(), 'lineNumber': location().start.line, 'start':location().start.column, 'end':location().end.column-1}; // evaluate it, then return it    
+   	return {'type':'expression', '#evaluation': 0, 'text':jsText(text()), 'lineNumber': location().start.line, 'start':location().start.column, 'end':location().end.column-1}; // evaluate it, then return it    
 }
 
 Term
@@ -338,6 +378,8 @@ Factor
   / c:call_expression { return c; }
   / ia:index_access { return ia; }
   / op: object_poperty {return op.text;}
+  / s:StringLiteral { return text(); }       // "kayak": a text
+  / CharLiteral { return text(); }           // 'a': a letter
   / f:Float { return f.text;}
   / i:Integer { return i.text;}
   / n:name {return n.text}
@@ -453,6 +495,9 @@ letter "letter"
 
 // a keyword must not be followed by a letter or a digit: "settle" is not "se" + "ttle"
 idChar = [a-zA-Z0-9_şğçöüıŞĞÇÖÜİ]
+
+CharLiteral "letter"
+  = "'" ("\\" . / [^'\\\n]) "'"
 
 StringLiteral "string"
   = '"' chars:DoubleStringCharacter* '"' {

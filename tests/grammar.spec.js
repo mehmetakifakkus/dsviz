@@ -379,3 +379,22 @@ test('a field can be the first operand of a sum, in a return or an assignment', 
 	expect(parser.parse('function f(node)\n{\n  return node.left\n}\n')[0].body[0].text.trim()).toBe('node.left');
 	expect(parser.parse('x = p.data + 1\n')[0]).toMatchObject({ type: 'assignment', rhs: 'p.data + 1' });
 });
+
+test('texts: "..." and \'a\' literals and char(...) in expressions', () => {
+	expect(parse('var s = "kayak"\n')[0]).toMatchObject({ type: 'declaration', lhs: 's', rhs: '"kayak"' });
+	expect(parse('var k = ""\n')[0].rhs).toBe('""');
+	expect(parse("var d = s[i] - 'a'\n")[0].rhs).toBe('s[i] - __chr("a")');
+	expect(parse("if(s[i] != s[j])\n  print 1\n")[0].text).toContain('s[i] != s[j]');
+	expect(parse("if(c == 'a')\n  print 1\n")[0].text).toContain('c == __chr("a")');
+	expect(parse("var w = k + char('a' + i)\n")[0].rhs).toBe('k + __toChar(__chr("a") + i)');
+	expect(parse('function f(s)\n{\n  return isPalindrome("level")\n}\n')[0].body[0].text).toBe('isPalindrome("level")');
+	expect(parse("var r = 'b' < 'm'\n")[0].rhs).toBe('__chr("b") < __chr("m")');
+	// print keeps its parts: a string literal is its own part, the values between them are one expression each
+	const p = parse('print "x" + s\n')[0];
+	expect(p.list.map(i => [i.subtype, i.text])).toEqual([['string', 'x'], ['var', 's']]);
+	const q = parse('print "a = " + a + b + ", s = " + s + c\n')[0];
+	expect(q.list.map(i => [i.subtype, i.text])).toEqual([['string', 'a = '], ['var', 'a + b'], ['string', ', s = '], ['var', 's + c']]);
+	expect(parse("print s[0] + 'x'\n")[0].list.map(i => i.text)).toEqual(['s[0] + __chr("x")']);
+	for (const bad of ["var c = ''\n", "var c = 'ab'\n"])
+		expect(() => parser.parse(bad), bad).toThrow();
+});
