@@ -625,12 +625,12 @@ test.describe('learning aids', () => {
 	test('an array of numbers is a row with index markers; an array of nodes stays buckets', async ({ page }) => {
 		const problems = await openPage(page, 'arrayStackQueue.html');
 		await runBlock(page, 0);
-		expect((await state(page)).arrays).toEqual([{ name: 's', kind: 'row', cells: [10, 20, null, null, null], markers: { size: 2 }, bars: false, reads: [], forest: null, heap: null, graph: null }]); // no heap formulas: no tree; s is no array to sort: no bars
+		expect((await state(page)).arrays).toEqual([{ name: 's', kind: 'row', cells: [10, 20, null, null, null], markers: { size: 2 }, bars: false, letters: false, reads: [], forest: null, heap: null, graph: null }]); // no heap formulas: no tree; s is no array to sort: no bars
 		await page.locator('.dsv-player button[title="Geri adım"]').click(); // before pop() finished: 30 still there
 		await runBlock(page, 1);
 		const both = (await state(page)).arrays;
 		expect(both.map(a => a.name)).toEqual(['s', 'q']);
-		expect(both[1]).toEqual({ name: 'q', kind: 'row', cells: [6, null, 3, 4, 5], markers: { rear: 1, front: 2 }, bars: false, reads: [], forest: null, heap: null, graph: null });
+		expect(both[1]).toEqual({ name: 'q', kind: 'row', cells: [6, null, 3, 4, 5], markers: { rear: 1, front: 2 }, bars: false, letters: false, reads: [], forest: null, heap: null, graph: null });
 
 		await runCode(page, 'push(1)\npush(2)\npush(3)\npush(4)\n'); // the sixth value does not fit
 		await expect(page.locator('#output')).toContainText('s[5]: dizinin 5 hücresi var');
@@ -1267,4 +1267,71 @@ test('a quiet evaluation gives texts and letters as plain strings (exercise chec
 	const r = await page.evaluate(() => [window.dsvEvalQuiet('first("hello")'), window.dsvEvalQuiet('same("abc")')].map(x => x.value));
 	expect(r).toEqual(['h', 'abc']);
 	expect(problems).toEqual([]);
+});
+
+test.describe('texts', () => {
+	const state = page => page.evaluate(() => window.dsvState());
+	const back = page => page.locator('.dsv-player button[title="Geri adım"]').click();
+
+	test('a text that the code indexes is a strip of letters: read letters framed, index variables marked', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var s = "kayak"\nvar left = 0\nvar right = 4\nvar same = false\nif(s[left] == s[right])\n  same = true\n');
+		await back(page);                                              // the condition
+		const s = await state(page);
+		expect(s.texts).toEqual([{ name: 's', value: 'kayak', reads: [0, 4], markers: { left: 0, right: 4 } }]);
+		expect(s.stats.compare).toBe(1);
+		expect(problems).toEqual([]);
+	});
+
+	test('a text the code never indexes has no strip', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var k = "ab"\nk = k + "c"\n');
+		expect((await state(page)).texts).toEqual([]);
+		expect(problems).toEqual([]);
+	});
+
+	test("a parameter's strip lives while its call runs and is the same strip on the next call", async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'function f(s)\n{\n  var c = s[0]\n  return c\n}\nvar p = f("abc")\nvar q = f("xy")\n');
+		expect((await state(page)).texts).toEqual([]);                 // both calls are over
+		const seen = [];
+		while (await page.locator('.dsv-player button[title="Geri adım"]').isEnabled()) {
+			await back(page);
+			const t = (await state(page)).texts;
+			expect(t.length).toBeLessThanOrEqual(1);                   // never two strips for s
+			if (t.length) seen.push(t[0].value);
+		}
+		expect(seen).toContain('xy');
+		expect(seen).toContain('abc');
+		expect(seen.indexOf('xy')).toBeLessThan(seen.lastIndexOf('abc')); // going back: the second call first
+		expect(problems).toEqual([]);
+	});
+
+	test('a counter of 26 cells indexed by a letter has the letters a to z as its headings', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, "var s = \"ab\"\nvar count = new Array(26)\nfor(var i = 0; i < 26; i++)\n  count[i] = 0\nfor(var i = 0; i < s.length; i++)\n  count[s[i] - 'a'] = count[s[i] - 'a'] + 1\n");
+		const s = await state(page);
+		const c = s.arrays.find(a => a.name === 'count');
+		expect(c.letters).toBe(true);
+		expect(c.cells.slice(0, 3)).toEqual([1, 1, 0]);
+		expect(problems).toEqual([]);
+	});
+
+	test('an empty text is an empty strip', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var e = ""\nvar n = e.length\nif(n > 0)\n  print e[0]\n');
+		expect((await state(page)).texts).toEqual([{ name: 'e', value: '', reads: [], markers: {} }]);
+		expect(problems).toEqual([]);
+	});
+
+	test('stepping back shows the value the text had at that step', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var s = "ab"\nvar x = s[0]\ns = "abc"\nvar y = s[2]\n');
+		expect((await state(page)).texts).toEqual([{ name: 's', value: 'abc', reads: [2], markers: {} }]);
+		await back(page);
+		expect((await state(page)).texts).toEqual([{ name: 's', value: 'abc', reads: [], markers: {} }]);
+		await back(page);
+		expect((await state(page)).texts).toEqual([{ name: 's', value: 'ab', reads: [0], markers: {} }]);
+		expect(problems).toEqual([]);
+	});
 });

@@ -545,7 +545,58 @@ function barsOn(a){
 	}
 	return numbers > 0;
 }
-function topOffset(){ return layoutArrays().reduce(function(sum, a){ return sum + rowBand(a); }, 0); }
+function topOffset(){ return layoutArrays().reduce(function(sum, a){ return sum + rowBand(a); }, 0) + textStrips().length * ROW_BAND; }
+
+// Text strips: a text variable that the code indexes (s[i] somewhere on the page) is drawn as a row of its
+// letters, under the arrays. The strip belongs to the variable: it shows the variable's value at the step,
+// a new value redraws it; a local's strip is there while its call is the innermost one.
+var textReadsShown = [];   // the letters the step read: 'name:index' ('id:name:index' for a local)
+function textStrips(){
+	var out = [];
+	Object.keys(shownNumbers).forEach(function(name){
+		var v = shownNumbers[name];
+		if(isText(v) && subscripted[name]) out.push({name: name, key: name, value: v.value});
+	});
+	var frame = visualFrames[visualFrames.length - 1];
+	if(frame)
+		frame.order.forEach(function(name){
+			var v = frame.vars[name] && frame.vars[name].raw;
+			if(isText(v) && subscripted[name]) out.push({name: name, key: frame.id + ':' + name, value: v.value});
+		});
+	return out;
+}
+function stripReads(strip){
+	var out = [];
+	textReadsShown.forEach(function(r){
+		var at = r.lastIndexOf(':');
+		if(r.slice(0, at) === strip.key) out.push(Number(r.slice(at + 1)));
+	});
+	return out.sort(function(a, b){ return a - b; });
+}
+// which variable holds the text a read went through: a local of the running call first, then a global
+function textKey(text){
+	var frame = currentFrame();
+	if(frame)
+		for(var name in frame.vars)
+			if(frame.vars[name] === text) return frame.id + ':' + name;
+	for(var g in userGlobals)
+		if(window[g] === text) return g;
+	return null;
+}
+// the strips decide where everything under them is: a strip that comes or goes moves the drawing
+var stripSignature = '';
+function refreshArrays(){
+	var sig = textStrips().map(function(t){ return t.key; }).join(',');
+	if(sig !== stripSignature){
+		stripSignature = sig;
+		layout();
+	}
+	else if(layoutArrays().length || sig)
+		drawRowArrays();
+}
+// arrays indexed by a letter (count[s[i] - 'a']): drawn with the letters a to z over their cells
+var letterArrays = {};
+var subscripted = {};      // the names the code writes a [ after
 
 // the value of an index variable for the markers: a local of the running call, else a global
 function markerValue(name){
@@ -593,6 +644,7 @@ function drawRowArrays(){
 			return drawGrid(v, x0, top0, items);
 		v.cells.forEach(function(c){ if(typeof c === 'number') maxValue = Math.max(maxValue, c); });
 		items.push(new PointText({ point: [x0, top0 - 10], fontSize: 18+'px', fillColor: PAL.named, content: v.name }));
+		var lettered = isLetterArray(a);
 		for(var i = 0; i < v.cells.length; i = i + 1){
 			var x = x0 + i * ROW_CELL_W, cell = v.cells[i];
 			var focused = isFocusedEdge(v, 'cell' + i), read = isFocusedEdge(v, 'read' + i); // written / read (compared) by the step
@@ -602,7 +654,7 @@ function drawRowArrays(){
 				                                strokeColor: focused ? PAL.changed : PAL.named, strokeWidth: 1.5, opacity: focused || read ? 0.9 : 0.35 }));
 			}
 			items.push(new Path.Rectangle({ point: [x, y], size: [ROW_CELL_W, NODE_H], strokeColor: focused ? PAL.changed : read ? PAL.named : PAL.stroke, strokeWidth: focused || read ? 3 : 2, fillColor: PAL.node }));
-			items.push(new PointText({ point: [x + ROW_CELL_W / 2, y + NODE_H + 15], justification: 'center', fontSize: 12+'px', fillColor: PAL.stroke, opacity: 0.6, content: '' + i }));
+			items.push(new PointText({ point: [x + ROW_CELL_W / 2, y + NODE_H + 15], justification: 'center', fontSize: 12+'px', fillColor: PAL.stroke, opacity: 0.6, content: lettered ? String.fromCharCode(97 + i) : '' + i }));
 			if(cell === null || cell === undefined)
 				items.push(new Path.Line({ from: [x + 13, y + NODE_H - 5], to: [x + ROW_CELL_W - 13, y + 5], strokeColor: PAL.stroke, strokeWidth: 1.5, opacity: 0.6 }));
 			else if(isNode(cell)){
@@ -635,8 +687,41 @@ function drawRowArrays(){
 		else if(forestLevels(a))
 			drawForest(a, x0, y + HEAP_TOP, at, items);
 	});
+	textStrips().forEach(function(strip){
+		drawTextStrip(strip, COL_X0, ROW_TOP + bandTop, items);
+		bandTop = bandTop + ROW_BAND;
+	});
 	if(items.length)
 		rowArraysDraw = new Group(items);
+}
+
+function isLetterArray(a){ return a.length === 26 && !!letterArrays[a.visual.name]; }
+
+// a text: its name over it, one cell per letter, the letter's index under it, the letters the step read framed,
+// and the index variables (s[left], s[right]) marked under their cells as in an array
+function drawTextStrip(strip, x0, top0, items){
+	var y = top0, reads = stripReads(strip), letters = strip.value.split('');
+	items.push(new PointText({ point: [x0, top0 - 10], fontSize: 18+'px', fillColor: PAL.named, content: strip.name }));
+	if(!letters.length) // "": an empty frame where the letters would be
+		items.push(new Path.Rectangle({ point: [x0, y], size: [ROW_CELL_W, NODE_H], strokeColor: PAL.stroke, strokeWidth: 1.5, dashArray: [4, 3], opacity: 0.6 }));
+	letters.forEach(function(ch, i){
+		var x = x0 + i * ROW_CELL_W, read = reads.indexOf(i) >= 0;
+		items.push(new Path.Rectangle({ point: [x, y], size: [ROW_CELL_W, NODE_H], strokeColor: read ? PAL.named : PAL.stroke, strokeWidth: read ? 3 : 2, fillColor: PAL.node }));
+		items.push(new PointText({ point: [x + ROW_CELL_W / 2, y + 18], justification: 'center', fontSize: 15+'px', fillColor: PAL.text, content: ch }));
+		items.push(new PointText({ point: [x + ROW_CELL_W / 2, y + NODE_H + 15], justification: 'center', fontSize: 12+'px', fillColor: PAL.stroke, opacity: 0.6, content: '' + i }));
+	});
+	var at = markersOf({name: strip.name, cells: letters});
+	Object.keys(at).forEach(function(k){
+		var cx = x0 + Number(k) * ROW_CELL_W + ROW_CELL_W / 2, top = y + NODE_H + 22;
+		items.push(new Path.Line({ from: [cx, top + 22], to: [cx, top], strokeColor: PAL.pointer, strokeWidth: 2 }));
+		items.push(arrowTip(new Point(cx, top), -90, PAL.pointer));
+		items.push(new PointText({ point: [cx, top + 40], justification: 'center', fontSize: 16+'px', fillColor: PAL.pointer, content: at[k].join(', ') }));
+	});
+}
+function stripMarkers(strip){
+	var markers = {}, at = markersOf({name: strip.name, cells: strip.value.split('')});
+	Object.keys(at).forEach(function(k){ at[k].forEach(function(n){ markers[n] = Number(k); }); });
+	return markers;
 }
 
 // the index variables of a matrix: the names used as the first subscript (g[i]) stand on their row, those used as
@@ -1420,9 +1505,9 @@ function layout(tidy){
 		? {width: COL_X0 + (maxCol - minCol) * colWidth + geometry().width + 40, height: ROW_Y0 + (maxRowUsed - minRow) * rowH() + NODE_H + 100}
 		: null;
 
-	var rows = layoutArrays();
-	if(rows.length){ // the row arrays and grids sit over everything else
-		var arrayWidth = COL_X0 + Math.max.apply(null, rows.map(heapWidth)) + 40;
+	var rows = layoutArrays(), strips = textStrips();
+	if(rows.length || strips.length){ // the row arrays, grids and text strips sit over everything else
+		var arrayWidth = COL_X0 + Math.max.apply(null, rows.map(heapWidth).concat(strips.map(function(t){ return t.value.length * ROW_CELL_W; }))) + 40;
 		extent = extent ? {width: Math.max(extent.width, arrayWidth), height: extent.height + topOffset()}
 		                : {width: arrayWidth, height: ROW_TOP + topOffset()};
 	}
@@ -1837,33 +1922,33 @@ function findVisualFrame(id){
 	return null;
 }
 
-function setFrameVar(id, name, text, isNull, isPointer){
+function setFrameVar(id, name, text, isNull, isPointer, raw){
 	var frame = findVisualFrame(id);
 	if(!frame)
 		return;
 	if(!frame.vars[name])
 		frame.order.push(name);
-	frame.vars[name] = {text: String(text), isNull: !!isNull, isPointer: !!isPointer};
+	frame.vars[name] = {text: String(text), isNull: !!isNull, isPointer: !!isPointer, raw: raw};
 	renderCallStack();
 }
 
 // a plain value (number, boolean...): a global goes to the variables panel, a local to its call
 function showValue(name, value, scope){
+	var raw = value;
 	if(!scope && shownNumbers[name] !== value){
-		shownNumbers[name] = value; // the index markers of row arrays read it
-		if(layoutArrays().length)
-			drawRowArrays();
+		shownNumbers[name] = value; // the index markers of row arrays and the text strips read it
+		refreshArrays();
 	}
 	if(isArray(value) || value === true || value === false || isText(value) || isChar(value))
 		value = formatValue(value);
 	if(scope)
-		setFrameVar(scope.id, name, formatValue(value), value === null, false);
+		setFrameVar(scope.id, name, formatValue(value), value === null, false, raw);
 	else
 		showVariable(name, value);
 }
 
 function renderCallStack(){
-	if(layoutArrays().length) // index markers can be locals of the running call
+	if(layoutArrays().length || textStrips().length) // index markers can be locals of the running call
 		drawRowArrays();
 	var box = document.getElementById('callstack');
 	if(!box)
@@ -1907,9 +1992,10 @@ function callStep(info, def){
 		if(a.value === null || isNode(a.value))
 			pointTo(a.name, a.value, undefined, undefined, scope);
 		else
-			setFrameVar(info.id, a.name, formatValue(a.value), false, false);
+			setFrameVar(info.id, a.name, formatValue(a.value), false, false, a.value);
 	});
 	renderCallStack();
+	refreshArrays();
 }
 
 // remove a call from the panel together with its pointers; returns its frame
@@ -1932,6 +2018,7 @@ function returnStep(info, value, exitLine, def){
 	returnNote = value === undefined ? t('noteFinished', {call: call}) : t('noteReturned', {call: call, value: formatValue(value)});
 	narrate(value === undefined ? t('nFinished', {call: call}) : t('nReturned', {call: call, value: formatValue(value)}));
 	renderCallStack();
+	refreshArrays();
 }
 
 ////////////////////////////////////////  Line highlighting  ///////////////////////////////
@@ -2307,6 +2394,8 @@ function resetVisuals(){
 	treeMode = false;
 	allArrays.forEach(function(a){ a.visual.shown = false; a.visual.cells = a.visual.kind === 'grid' ? nullCells(a.visual.rows * a.visual.cols) : a.map(function(){ return null; }); });
 	shownNumbers = {};
+	textReadsShown = [];
+	stripSignature = '';
 
 	pointerMap = {};
 	pointers = [];
@@ -2430,6 +2519,11 @@ function drawGraphics(line, result){
 	var reads = cellReads.filter(function(r, i, all){ // each cell once (texts' letters: see textReads)
 		return r.visual && all.findIndex(function(q){ return q.visual === r.visual && q.index === r.index; }) === i;
 	});
+	var letterReads = [];                            // the letters of texts the statement read, by the variable holding the text
+	cellReads.forEach(function(r){
+		var key = r.text ? textKey(r.text) : null;
+		if(key !== null && letterReads.indexOf(key + ':' + r.index) < 0) letterReads.push(key + ':' + r.index);
+	});
 	cellReads = [];
 	var scope = scopeOf(line.lhs);                  // null for a global variable
 	var sentence = describe(line, res, lhs_temp);   // what happened, with the values of now
@@ -2442,7 +2536,8 @@ function drawGraphics(line, result){
 			enableTreeMode();
 		narrate(sentence);
 		reads.forEach(function(r){ focusEdge(r.visual, 'read' + r.index); });
-		if(line.type == 'logical' && reads.length)   // a condition that looked at cells: a comparison
+		textReadsShown = letterReads;
+		if(line.type == 'logical' && (reads.length || letterReads.length))   // a condition that looked at cells or letters: a comparison
 			stats.compare = stats.compare + 1;
 		else if(line.type == 'array assignment' || line.type == 'matrix assignment')
 			stats.write = stats.write + 1;
@@ -3103,6 +3198,14 @@ window.parse = function(text) {
 			(indexUses[array] = indexUses[array] || {})[index] = true; // a[mid]: mid is marked under the cells of a
 			return m;
 		});
+		text.replace(new RegExp('(' + NAME_RE + ')\\s*\\[', 'g'), function(m, name){
+			subscripted[name] = true; // s[0], s[i]: a text with this name is drawn as a strip
+			return m;
+		});
+		text.replace(new RegExp('(' + NAME_RE + ')\\s*\\[(?:[^\\[\\]\\n]|\\[[^\\]\\n]*\\])*\'(?:\\\\.|[^\'\\\\])\'', 'g'), function(m, array){
+			letterArrays[array] = true; // count[s[i] - 'a']: its cells are drawn under the letters a to z
+			return m;
+		});
 		text.replace(new RegExp('(' + NAME_RE + ')\\s*\\[[^\\]\\[]*\\]\\s*\\[\\s*(' + NAME_RE + ')', 'g'), function(m, array, index){
 			(gridColUses[array] = gridColUses[array] || {})[index] = true; // g[i][j]: j is marked under the columns of g
 			return m;
@@ -3199,7 +3302,8 @@ function quietly(work){
 	// what running code changes in the engine besides the program itself: put back afterwards, so hidden code
 	// does not change how the student's own animation is drawn (drawing modes, index markers, open calls)
 	var kept = {doubly: doublyRequested, tree: treeRequested, heap: heapRequested, uses: JSON.stringify(indexUses),
-	            cols: JSON.stringify(gridColUses), open: unfinishedCalls.slice(), frames: frames.slice()};
+	            cols: JSON.stringify(gridColUses), open: unfinishedCalls.slice(), frames: frames.slice(),
+	            subscripted: JSON.stringify(subscripted), letterArrays: JSON.stringify(letterArrays)};
 	player.add = function(){};
 	player.play = function(){};
 	window.activeEditor = null;
@@ -3213,6 +3317,8 @@ function quietly(work){
 		heapRequested = kept.heap;
 		indexUses = JSON.parse(kept.uses);
 		gridColUses = JSON.parse(kept.cols);
+		subscripted = JSON.parse(kept.subscripted);
+		letterArrays = JSON.parse(kept.letterArrays);
 		unfinishedCalls = kept.open;
 		frames = kept.frames;
 		clearErrorLines();   // a hidden run that failed inside the student's function must not mark the student's line
@@ -3302,11 +3408,13 @@ window.dsvState = function(){
 			return {name: a.visual.name, kind: a.visual.kind === 'buckets' ? 'buckets' : 'row', markers: markers,
 			        cells: a.visual.cells.map(function(c){ return isNode(c) ? '[' + c.shownData + ']' : c; }),
 			        bars: barsOn(a),
+			        letters: isLetterArray(a),
 			        forest: forestOf(a) ? forestOf(a).parent : null,
 			        reads: a.visual.cells.map(function(c, i){ return isFocusedEdge(a.visual, 'read' + i) ? i : -1; }).filter(function(i){ return i >= 0; }),
 			        heap: heapLevels(a) ? a.visual.cells.slice(0, heapUsed(a)) : null, // the cells drawn as a tree
 			        graph: a.visual.graphCol !== undefined ? graphState(a) : null};    // the graph drawn beside the chains
 		}),
+		texts: textStrips().map(function(strip){ return {name: strip.name, value: strip.value, reads: stripReads(strip), markers: stripMarkers(strip)}; }),
 		bands: (function(){ var top = ROW_TOP; return layoutArrays().map(function(a){ var b = [a.visual.name, top, rowBand(a)]; top = top + rowBand(a); return b; }); })(),
 		heights: allNodes.filter(function(n){ return n.shown && n.shownHeight !== undefined; }).map(function(n){ return [n.shownData, n.shownHeight]; }),
 		lost: allNodes.filter(function(n){ return n.shown && n.lost; }).map(function(n){ return n.shownData; }),
