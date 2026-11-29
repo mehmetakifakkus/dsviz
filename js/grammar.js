@@ -58,6 +58,7 @@ window.dsvParser = (function() {
         	return {'type': 'logical', 
         			'mainType': 'if',
         		    'text': los.text,
+        		    'source': los.source,
         			'truePart':lines1,
         			'falsePart': lines2,
         			'lineNumber': los.lineNumber,
@@ -79,6 +80,7 @@ window.dsvParser = (function() {
         	return {'type': 'logical', 
         		'mainType': 'while',
         		'text': los.text,
+        		'source': los.source,
         		'statements': lines,
         		'lineNumber': los.lineNumber,
         		'start': los.start,
@@ -98,6 +100,7 @@ window.dsvParser = (function() {
         	return {'type': 'logical',
         		'mainType': 'for',
         		'text': los ? los.text : 'true',
+        		'source': los ? los.source : 'true',
         		'init': init,
         		'update': update,
         		'statements': lines,
@@ -323,7 +326,7 @@ window.dsvParser = (function() {
         	return {'type':'logical', 'text': text, 'lineNumber': location().start.line, 'start': location().start.column-1, 'end': location().end.column-1};
         },
         peg$c152 = function(c) {
-        	return {'type':'logical', 'text': c, 'lineNumber': location().start.line, 'start': location().start.column-1, 'end': location().end.column-1};
+        	return {'type':'logical', 'text': c, 'source': text().trim(), 'lineNumber': location().start.line, 'start': location().start.column-1, 'end': location().end.column-1};
          },
         peg$c153 = function(head, tail) {
         	return tail.reduce(function(text, t){ return text + ' ' + t[1] + ' ' + t[3]; }, head);
@@ -335,7 +338,12 @@ window.dsvParser = (function() {
         peg$c158 = "de\u011Fil",
         peg$c159 = { type: "literal", value: "de\u011Fil", description: "\"de\\u011Fil\"" },
         peg$c160 = function(c) { return '!' + c; },
-        peg$c161 = function(l, op, r) { return l + ' ' + op + ' ' + r; },
+        peg$c161 = function(l, op, r) {
+        	// a == b of two values that may be whole texts goes through the engine, which refuses that (Java would need equals)
+        	if ((op === '==' || op === '!=') && mayBeText(l) && mayBeText(r))
+        		return (op === '!=' ? '!' : '') + '__eq(' + l + ', ' + r + ')';
+        	return l + ' ' + op + ' ' + r;
+         },
         peg$c162 = function(c) { return '(' + c + ')'; },
         peg$c163 = function(o) { return o.text; },
         peg$c164 = "&&",
@@ -7460,13 +7468,18 @@ window.dsvParser = (function() {
 
       // the JavaScript an expression is evaluated as: a letter 'a' becomes the engine's letter value __chr("a"),
       // char(x) its conversion __toChar(x); "..." literals stay JavaScript strings (left alone, also inside them)
+      // Inside char(...) a letter is its code, as in C++ and Java: char('a' + i) is __toChar(__code("a") + i)
       function jsText(code) {
+        var depth = 0, charDepths = [];
         return code.split(/("(?:[^"\\\n]|\\.)*")/).map(function(part, i) {
           if (i % 2) return part;
-          return part.replace(/'(\\.|[^'\\\n])'/g, function(m, ch) {
+          return part.replace(/\bchar\s*\(|'(\\.|[^'\\\n])'|[()]/g, function(m, ch) {
+            if (m === '(') { depth++; return m; }
+            if (m === ')') { if (charDepths[charDepths.length - 1] === depth) charDepths.pop(); depth--; return m; }
+            if (m.charAt(0) !== "'") { depth++; charDepths.push(depth); return '__toChar('; }
             if (ch.length === 2) ch = ch.charAt(1);
-            return '__chr(' + JSON.stringify(ch) + ')';
-          }).replace(/\bchar\s*\(/g, '__toChar(');
+            return (charDepths.length ? '__code(' : '__chr(') + JSON.stringify(ch) + ')';
+          });
         }).join('');
       }
 
@@ -7492,6 +7505,15 @@ window.dsvParser = (function() {
         });
         flush();
         return out;
+      }
+
+      // a name, a call, a "..." literal or a (...) may hold a whole text; null, numbers, letters, cells and fields cannot
+      function mayBeText(operand) {
+        operand = operand.trim();
+        if (/^(null|true|false|doğru|yanlış|boş|-?\d+(\.\d+)?)$/.test(operand)) return false;
+        if (/^__chr\(/.test(operand) || /\]$/.test(operand)) return false;
+        if (/^[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*(\.[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*)+$/.test(operand)) return false;
+        return true;
       }
 
       // a statement may stand for several (var a = 1, b = 2): such lists are spread out

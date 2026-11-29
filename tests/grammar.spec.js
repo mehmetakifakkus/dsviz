@@ -222,7 +222,9 @@ test('conditions: word operators, bare values and negation', () => {
 		'if(değil a)\n  x = 3\n' +
 		'if((a > 1) && !(b == 2))\n  x = 4\n'
 	)).filter(s => s.type === 'logical').map(s => s.text);
-	expect(conditions).toEqual(['a <= b && c >= d || e == f', 'p.next', '!isEmpty()', '!a', '(a > 1) && !(b == 2)']);
+	// == of two values that may be whole texts runs through __eq (the engine refuses two texts); the source is kept for the narration
+	expect(conditions).toEqual(['a <= b && c >= d || __eq(e, f)', 'p.next', '!isEmpty()', '!a', '(a > 1) && !(b == 2)']);
+	expect(parse('if(e equal f)\n  x = 1\n')[0].source).toBe('e equal f');
 });
 
 test('a statement on its own line still needs a comparison', () => {
@@ -386,7 +388,8 @@ test('texts: "..." and \'a\' literals and char(...) in expressions', () => {
 	expect(parse("var d = s[i] - 'a'\n")[0].rhs).toBe('s[i] - __chr("a")');
 	expect(parse("if(s[i] != s[j])\n  print 1\n")[0].text).toContain('s[i] != s[j]');
 	expect(parse("if(c == 'a')\n  print 1\n")[0].text).toContain('c == __chr("a")');
-	expect(parse("var w = k + char('a' + i)\n")[0].rhs).toBe('k + __toChar(__chr("a") + i)');
+	expect(parse("var w = k + char('a' + i)\n")[0].rhs).toBe('k + __toChar(__code("a") + i)');
+	expect(parse("var w = char('a' + (i + 1)) + 'b'\n")[0].rhs).toBe('__toChar(__code("a") + (i + 1)) + __chr("b")');
 	expect(parse('function f(s)\n{\n  return isPalindrome("level")\n}\n')[0].body[0].text).toBe('isPalindrome("level")');
 	expect(parse("var r = 'b' < 'm'\n")[0].rhs).toBe('__chr("b") < __chr("m")');
 	// print keeps its parts: a string literal is its own part, the values between them are one expression each

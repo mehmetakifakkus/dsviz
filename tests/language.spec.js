@@ -65,7 +65,17 @@ const RESULTS = [
 	['Turkish keywords fonksiyon / döndür', ['fonksiyon kare(a)\n{\n  döndür a * a\n}\nvar k = kare(5)\n'], 'k', 25],
 	['recursion: count', [LIST, 'function count(p)\n{\n  if(p == null)\n    return 0\n  return 1 + count(p.next)\n}\nvar k = count(x)\n'], 'k', 3],
 	['recursion: print backwards', [LIST, 'function printReverse(p)\n{\n  if(p == null)\n    return\n  printReverse(p.next)\n  print p.data\n}\nprintReverse(x)\n'], 'output()', '3,2,1'],
-	['recursion: reverse a list', [LIST, 'function reverse(p)\n{\n  if(p == null || p.next == null)\n    return p\n  var rest = reverse(p.next)\n  p.next.next = p\n  p.next = null\n  return rest\n}\nx = reverse(x)\n'], 'walk(x)', '3>2>1']
+	['recursion: reverse a list', [LIST, 'function reverse(p)\n{\n  if(p == null || p.next == null)\n    return p\n  var rest = reverse(p.next)\n  p.next.next = p\n  p.next = null\n  return rest\n}\nx = reverse(x)\n'], 'walk(x)', '3>2>1'],
+	// texts and letters
+	['text length and letters', ['var s = "kayak"\nvar n = s.length\nvar c = s[1]\nvar same = s[0] == s[4]\n'], '[n, String(c), same]', [5, 'a', true]],
+	['letter index', ["var s = \"cab\"\nvar pos = s[0] - 'a'\n"], 'pos', 2],
+	['concatenation builds a new text', ['var k = ""\nvar s = "ab"\nk = k + s[1]\nk = k + "x"\n'], 'String(k)', 'bx'],
+	['letters compare by code', ["var r = 'b' < 'm'\nvar e = 'b' == 'b'\n"], '[r, e]', [true, true]],
+	['char of an index', ["var c = char('a' + 3)\n"], 'String(c)', 'd'],
+	['text parameter and return', ['function first(s)\n{\n  return s[0]\n}\nvar f = first("hello")\nvar w = first("world") == \'w\'\n'], '[String(f), w]', ['h', true]],
+	['turkish letters are kept', ['var s = "Merhaba dünya"\nvar n = s.length\nvar c = s[10]\n'], '[n, String(c)]', [13, 'n']],
+	['empty text', ['var e = ""\nvar n = e.length\nvar k = e + "a"\n'], '[n, String(k)]', [0, 'a']],
+	['a text compared with null', ['var s = "a"\nvar b = s != null\n'], 'b', true],
 ];
 
 // [name, code, the message in Çıktı]
@@ -81,7 +91,16 @@ const ERRORS = [
 	['endless recursion', 'function down(n)\n{\n  return down(n + 1)\n}\ndown(0)\n', /iç içe 200 fonksiyon çağrısı aşıldı/],
 	['a name the browser owns (top)', 'var top = null\n', /"top" adı tarayıcıya ayrılmış.*tepe/],
 	['a name the app uses (parse)', 'function parse(a)\n{\n  return a\n}\n', /"parse" adı uygulamanın kendisi tarafından kullanılıyor/],
-	['ifif is not a keyword', 'ifif(1 < 2)\n  print "x"\n', /Yazım hatası/]
+	['ifif is not a keyword', 'ifif(1 < 2)\n  print "x"\n', /Yazım hatası/],
+	['a text cannot be changed', 'var s = "kayak"\ns[0] = \'x\'\n', /Satır 2: Metinler değiştirilemez/],
+	['a text is not stored in an array cell', 'var t = new Array(2)\nt[0] = "kedi"\n', /Satır 2: Metinler yalnızca değişkenlerde tutulur/],
+	['a letter is not stored as node data', 'var s = "ab"\nvar n = new Node(s[0])\n', /Satır 2: Metinler yalnızca değişkenlerde tutulur/],
+	['two whole texts are not compared with ==', 'var a = "ab"\nvar b = "ab"\nif(a == b)\n  print 1\n', /Satır 3: .*harf harf/],
+	['a letter is written in single quotes', 'var s = "b"\nvar d = s[0] - "a"\n', /Satır 2: .*'a'/],
+	['only a to z are letter indexes', 'var c = new Array(26)\nvar s = "ç"\nc[s[0] - \'a\'] = 1\n', /Satır 3: .*a–z/],
+	['char of a number outside a to z', 'var c = char(200)\n', /Satır 1: .*a–z/],
+	['a text index is checked', 'var s = "kayak"\nvar c = s[9]\n', /Satır 2: s\[9\]: metnin 5 harfi var, geçerli indisler 0 ile 4 arası/],
+	['a text has at most 40 letters', 'var s = "' + 'a'.repeat(41) + '"\n', /Satır 1: .*40/],
 ];
 
 test.describe('results', () => {

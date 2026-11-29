@@ -1247,3 +1247,24 @@ test.describe('quiet runs', () => {
 		expect(problems).toEqual([]);
 	});
 });
+
+test('texts and letters in the variables panel and in print', async ({ page }) => {
+	const problems = await openPage(page, 'index.html');
+	await runCode(page, 'var s = "kayak"\nvar c = s[0]\nprint s + c\nprint "s: " + s\n');
+	await expect(page.locator('#variables')).toContainText('s ="kayak"');
+	await expect(page.locator('#variables')).toContainText("c ='k'");
+	expect((await outputText(page)).trim()).toBe('kayakk\ns: kayak');
+	await expect(page.locator('#narration')).not.toContainText('__');
+	await runCode(page, "if(c == 'k')\n  print 1\n");
+	await page.locator('.dsv-player button[title="Geri adım"]').click();
+	await expect(page.locator('#narration')).toContainText("c == 'k'");
+	expect(problems).toEqual([]);
+});
+
+test('a quiet evaluation gives texts and letters as plain strings (exercise checks compare them)', async ({ page }) => {
+	const problems = await openPage(page, 'index.html');
+	await runCode(page, 'function first(s)\n{\n  return s[0]\n}\nfunction same(s)\n{\n  return s\n}\n');
+	const r = await page.evaluate(() => [window.dsvEvalQuiet('first("hello")'), window.dsvEvalQuiet('same("abc")')].map(x => x.value));
+	expect(r).toEqual(['h', 'abc']);
+	expect(problems).toEqual([]);
+});

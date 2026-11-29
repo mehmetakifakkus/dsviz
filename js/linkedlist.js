@@ -58,7 +58,10 @@ function evalExpr(code){
 	if(!compiled) // the newline keeps a trailing // comment from swallowing the ')'
 		compiled = compiledExpressions[code] = new Function('__frame', 'with(__frame){ return (' + code + '\n); }');
 	var frame = currentFrame();
-	return compiled(frame ? frame.vars : NO_FRAME);
+	var value = compiled(frame ? frame.vars : NO_FRAME);
+	if(typeof value === 'number' && value !== value && /-\s*"[^"\\]"|"[^"\\]"\s*-/.test(code)) // s[i] - "a": NaN
+		throw ownError(currentLine, 'eCharQuotes');
+	return kept(value);
 }
 
 // var x = ... (declare) creates a local inside a function; x = ... changes the local if
@@ -245,7 +248,7 @@ function makeNode(rhs, nested){
 		next = null;
 	if(next !== null && !isNode(next))
 		throw ownError(currentLine, 'eNodeNext', {value: formatValue(next)});
-	var node = new Node(evalExpr(rhs.data), next);
+	var node = new Node(storable(evalExpr(rhs.data)), next);
 	node.nested = !!nested; // made inside another new Node(...): appears together with it
 	return node;
 }
@@ -354,6 +357,91 @@ function matrixRow(m, r){
 		}
 		return target[prop];
 	}}) : row;
+}
+
+//////////////////////////////////////////  Texts and letters  ///////////////////////////////
+//
+// A text ("kayak") cannot be changed: it is a wrapper around a JavaScript string whose s[i] gives a
+// letter and records the read (like an array cell). A letter ('a', s[i]) is one object per character,
+// so == compares letters by identity; in arithmetic and < it is its character code (s[i] - 'a' is its
+// place in the alphabet), next to a string (k + c, print) it is the character itself.
+var TEXT_MAX = 40;
+var letters = Object.create(null);
+
+function Char(ch){
+	this.dsvChar = true;
+	this.ch = ch;
+	this.code = ch.charCodeAt(0);
+}
+Char.prototype.toString = function(){ return this.ch; };
+// window.Symbol: in PaperScript the name Symbol is paper.js's own class
+var TO_PRIMITIVE = window.Symbol && window.Symbol.toPrimitive;
+if(TO_PRIMITIVE)
+	Char.prototype[TO_PRIMITIVE] = function(hint){ return hint === 'number' ? this.code : this.ch; };
+
+function charOf(ch){
+	return letters[ch] || (letters[ch] = new Char(ch));
+}
+function isChar(v){ return !!(v && v.dsvChar); }
+function isText(v){ return !!(v && v.dsvText); }
+
+function makeText(value){
+	value = String(value);
+	if(value.length > TEXT_MAX)
+		throw ownError(currentLine, 'eTextLong', {max: TEXT_MAX, n: value.length});
+	var text = {dsvText: true, value: value, length: value.length, toString: function(){ return value; }};
+	if(TO_PRIMITIVE)
+		text[TO_PRIMITIVE] = function(){ return value; };
+	if(!window.Proxy)
+		return text;
+	var proxy = new Proxy(text, {
+		get: function(target, prop){
+			if(typeof prop === 'string' && /^-?\d+(\.\d+)?$/.test(prop)){
+				var i = Number(prop);
+				if(!validIndex(i, value.length))
+					throw ownError(currentLine, 'eTextIndex', {name: target.dsvName || '', i: prop, n: value.length, last: value.length - 1});
+				cellReads.push({text: proxy, index: i});
+				return charOf(value.charAt(i));
+			}
+			return target[prop];
+		},
+		set: function(target, prop, v){
+			if(prop === 'dsvName'){ target[prop] = v; return true; }
+			throw ownError(currentLine, 'eTextImmutable');
+		}
+	});
+	return proxy;
+}
+
+// what a value becomes when the program keeps it: a JavaScript string ("ab", k + c) a text
+function kept(value){ return typeof value === 'string' ? makeText(value) : value; }
+
+// a text or a letter goes only into variables (C++ int data, int t[] would not hold it)
+function storable(value){
+	if(isText(value) || isChar(value))
+		throw ownError(currentLine, 'eTextStore');
+	return value;
+}
+
+window.__chr = function(ch){ return charOf(ch); };
+window.__code = function(ch){ return ch.charCodeAt(0); };
+window.__toChar = function(n){
+	var code = Number(n);
+	if(!(code >= 97 && code <= 122 && code % 1 === 0))
+		throw ownError(currentLine, 'eLetterRange', {value: formatValue(n)});
+	return charOf(String.fromCharCode(code));
+};
+// a == b: like JavaScript's ==, but two whole texts are not compared (Java would need equals)
+window.__eq = function(a, b){
+	if(isText(a) && isText(b))
+		throw ownError(currentLine, 'eTextEquals');
+	return a == b;
+};
+
+// the code as it was written: 'a' and char(...) instead of the JavaScript they run as
+function writtenCode(code){
+	return String(code).replace(/__(?:chr|code)\(("(?:[^"\\]|\\.)*")\)/g, function(m, lit){ return "'" + JSON.parse(lit) + "'"; })
+	                   .replace(/__toChar\(/g, 'char(');
 }
 
 // An array holding nodes is drawn as a column of buckets (a hash table); an array of
@@ -1766,7 +1854,7 @@ function showValue(name, value, scope){
 		if(layoutArrays().length)
 			drawRowArrays();
 	}
-	if(isArray(value) || value === true || value === false)
+	if(isArray(value) || value === true || value === false || isText(value) || isChar(value))
 		value = formatValue(value);
 	if(scope)
 		setFrameVar(scope.id, name, formatValue(value), value === null, false);
@@ -2150,7 +2238,7 @@ function showNarration(text, warning){
 function describe(line, res, removed){
 	var name = '`' + line.lhs + '`';
 	var pointsTo = function(v){ return v === null ? t('nPointsNull', {name: name}) : t('nPointsTo', {name: name, node: nodeLabel(v)}); };
-	var cond = String(line.text).trim();
+	var cond = writtenCode(line.source || line.text).trim();
 
 	switch(line.type){
 	case 'declaration':
@@ -2339,8 +2427,8 @@ function drawGraphics(line, result){
 	var lhs_temp = line.type == 'free object' ? safeEval(line.text) : null;
 	var doubly = doublyRequested;
 	var tree = treeRequested;
-	var reads = cellReads.filter(function(r, i, all){ // each cell once
-		return all.findIndex(function(q){ return q.visual === r.visual && q.index === r.index; }) === i;
+	var reads = cellReads.filter(function(r, i, all){ // each cell once (texts' letters: see textReads)
+		return r.visual && all.findIndex(function(q){ return q.visual === r.visual && q.index === r.index; }) === i;
 	});
 	cellReads = [];
 	var scope = scopeOf(line.lhs);                  // null for a global variable
@@ -2657,8 +2745,8 @@ function processOneItem(item){
 			: evalExpr(item.rhs);
 
 		setVar(item.lhs, value, item.type == 'declaration');
-		if(isArray(value) && !value.dsvName)
-			value.dsvName = item.lhs;                // the name the errors of a matrix call it by
+		if((isArray(value) || isText(value)) && !value.dsvName)
+			value.dsvName = item.lhs;                // the name the errors of a matrix or a text call it by
 		if(isNode(value))
 			value.setName(item.lhs);
 
@@ -2695,7 +2783,7 @@ function processOneItem(item){
 			target[last.slice(1)] = newNode;
 		}
 		else
-			target[last.slice(1)] = evalExpr(rhsCode(item.rhs));
+			target[last.slice(1)] = storable(evalExpr(rhsCode(item.rhs)));
 
 		drawGraphics(item, {target: target, prop: last, value: target[last.slice(1)], newNode: newNode, oldData: oldData});
 	}
@@ -2704,18 +2792,22 @@ function processOneItem(item){
 		item['#evaluation']++;
 
 		var arr = evalExpr(item.array);
+		if(isText(arr))
+			throw ownError(item.lineNumber, 'eTextImmutable');
 		if(!isArray(arr))
 			throw ownError(item.lineNumber, 'eNotArray', {name: item.array});
 		if(isMatrix(arr))
 			throw ownError(item.lineNumber, 'eMatrixOneIndex', {name: item.array});
 		var index = evalExpr(item.index);
+		if(!(index >= 0 && index < arr.length && index % 1 === 0) && /__chr\(/.test(item.index))
+			throw ownError(item.lineNumber, 'eLetterRange', {value: formatValue(index)});
 		if(!(index >= 0 && index < arr.length && index % 1 === 0))
 			throw ownError(item.lineNumber, 'eIndex', {name: item.array, i: formatValue(index), n: arr.length, last: arr.length - 1});
 		var cellNode = null, cellValue;
 		if(item.rhs && item.rhs.type == 'node')
 			cellValue = cellNode = makeNode(item.rhs);
 		else
-			cellValue = evalExpr(rhsCode(item.rhs));
+			cellValue = storable(evalExpr(rhsCode(item.rhs)));
 		arr[index] = cellValue;
 		if(!arr.visual.kind && cellValue !== null && cellValue !== undefined)
 			arr.visual.kind = isNode(cellValue) ? 'buckets' : 'row'; // decides how it is drawn
@@ -2740,7 +2832,7 @@ function processOneItem(item){
 		if(item.rhs && item.rhs.type == 'node')
 			mvalue = mnode = makeNode(item.rhs);
 		else
-			mvalue = evalExpr(rhsCode(item.rhs));
+			mvalue = storable(evalExpr(rhsCode(item.rhs)));
 		mat.raw[mrow][mcol] = mvalue;
 
 		drawGraphics(item, {array: mat, row: mrow, col: mcol, index: mrow * mv.cols + mcol, value: mvalue, newNode: mnode});
@@ -2764,7 +2856,7 @@ function processOneItem(item){
 		var targetLeft = evalExpr(item.lhs + pathLeft.slice(0, pathLeft.length - lastLeft.length));
 
 		var oldDataLeft = targetLeft ? targetLeft.data : undefined;
-		targetLeft[lastLeft.slice(1)] = evalExpr(item.rhs + propertyPath(item.propertyRight));
+		targetLeft[lastLeft.slice(1)] = storable(evalExpr(item.rhs + propertyPath(item.propertyRight)));
 
 		drawGraphics(item, {target: targetLeft, prop: lastLeft, value: targetLeft[lastLeft.slice(1)], oldData: oldDataLeft});
 	}
@@ -2831,7 +2923,7 @@ function callUser(def, args){
 
 	frameCounter = frameCounter + 1;
 	var frame = {id: frameCounter, fn: def.name, sameDepth: sameDepth, vars: Object.create(null)};
-	def.params.forEach(function(param, i){ frame.vars[param] = args[i] === undefined ? null : args[i]; });
+	def.params.forEach(function(param, i){ frame.vars[param] = args[i] === undefined ? null : kept(args[i]); });
 
 	var callerLine = currentLine, callerDoc = window.activeEditor;
 	var info = {id: frame.id, fn: def.name, depth: sameDepth,
@@ -2877,12 +2969,14 @@ function callUser(def, args){
 function fieldName(name){ return codeLangInfo() && codeLangInfo().field ? codeLangInfo().field(name) : name; }
 
 // what print writes: the plain value (null, true), whatever the code language
-function printedValue(value){ return value === null || value === true || value === false ? String(value) : formatValue(value); }
+function printedValue(value){ return value === null || value === true || value === false || isText(value) || isChar(value) ? String(value) : formatValue(value); }
 
 // null / true / false as the chosen code language writes them (boş, doğru in Turkish code; nullptr in C++)
 function codeWord(word){ return codeLangInfo() ? codeLangInfo().display(word) : word; }
 
 function formatValue(value){
+	if(isText(value)) return '"' + value.value + '"';
+	if(isChar(value)) return "'" + value.ch + "'";
 	if(isNode(value)) return t('nodeValue', {data: value.data});
 	if(isArray(value)) return t('arrayValue', {n: value.length});
 	if(value && value.dsvRow) return t('rowValue', {n: value.length});   // g[1]: a row of a matrix
@@ -3143,6 +3237,8 @@ window.dsvEvalQuiet = function(expression, helpers){
 		currentLine = null;   // an error of the expression is not on a line of any code that ran before
 		try {
 			var value = (new Function('__h', 'with(window){ with(__h){ return (' + expression + '\n); } }'))(helpers || {});
+			if(isText(value)) value = value.value;   // texts and letters are compared as plain strings
+			else if(isChar(value)) value = value.ch;
 			return {ok: true, value: value, error: ''};
 		} catch(err){
 			return {ok: false, value: undefined, error: explainError(err, expression)};
