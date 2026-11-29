@@ -52,21 +52,24 @@ Kullanıcı 1'i seçti; alfabe olarak 26 harfi seçti.
 | `k + s[i]`, `k + "x"` | birleştirme (yeni metin) | aynı | aynı |
 | `s[i] == s[j]`, `c != 'a'`, `c < 'm'` | harf karşılaştırma | aynı | aynı |
 | `print s` / `print "..." + s` | yazdırma | `cout << s` | `System.out.println(s)` |
+| `char('a' + i)` | sıradan harfe (0–25 → `a`–`z`) | `char('a' + i)` | `(char)('a' + i)` |
 
-- Fonksiyon parametresi ve dönüş değeri metin ya da harf olabilir (`function palindromMu(s)`; C++'ta `bool palindromMu(string s)`, Java'da `static boolean palindromMu(String s)`). `codelang.js` tür çıkarımı `string` ve `char` türlerini öğrenir: `"..."` sabitinden, metin değişkeninin `s[i]`'sinden, bir metinle `+`'dan, parametreye geçen argümandan.
+- Fonksiyon parametresi ve dönüş değeri metin ya da harf olabilir (`function isPalindrome(s)`; C++'ta `bool isPalindrome(string s)`, Java'da `static boolean isPalindrome(String s)`). `codelang.js` tür çıkarımı `string` ve `char` türlerini öğrenir: `"..."` sabitinden, metin değişkeninin `s[i]`'sinden, bir metinle `+`'dan, parametreye geçen argümandan.
 - Elle yazılan C++ ve Java koddan geri çeviri (`fromCpp`/Java) aynı alt kümeyi anlar: `string`, `String`, `char`, `s.length()`, `s.charAt(i)`, `s[i]`, `#include <string>` atlanır.
 - Türkçe kelimeli Düğüm'de yeni anahtar kelime yok; `.length` aynı kalır (gerekirse `.uzunluk` eşanlamlısı; kurucunun kararı, aşağıda).
 - Değiştirme denemesi `s[i] = ...` öğrenci diliyle hata: "Metinler değiştirilemez; yeni bir metin kurun (k = k + c)."
 - `s[i]` için sınır dışı indeks, dizilerdeki gibi öğrenci diliyle hata.
 - `"a"` (çift tırnak) ile aritmetik (`s[i] - "a"`) hata: "harf sabiti tek tırnakla yazılır: 'a'".
 - Harften sayıya geçişte sonuç 0–25 dışında kalıp bir dizi indeksi olursa (`sayac[c - 'a']` için `ç`, `A`, boşluk): "Yalnızca a–z küçük harfleri desteklenir" diyen hata. (Genel çıkarma `c - 'a'` hata vermez; hata indekslemede verilir.)
+- `char(...)` Düğüm'e eklenen tek yeni çağrıdır: ders kitabındaki `(char)('a' + i)` dönüşümünün karşılığı; sonucu `a`–`z` dışında kalırsa hata. Otomatik tamamlamada çocuk indeksinden harfe dönmek için gerekir. (Planlayıcının kararı: hazır bir `alphabet` metni çizimde 26 hücrelik gereksiz bir şerit ve sayılan okumalar doğururdu.)
+- Metin dizi hücresine ya da düğüm verisine konamaz (`t[0] = "kedi"`, `new Node("kedi")`): öğrenci diliyle hata ("metinler yalnızca değişkenlerde tutulur"); dil rehberinde sınır olarak yazılır. (Planlayıcının kararı: C++ `int data`, `int t[]` türleri bozulmasın, Düğüm büyümesin; derslerin hiçbiri bunu gerektirmiyor.)
 - Sınır: metin en çok 40 harf (daha uzunu hata), çizimde de 40 hücre.
 
 ### Motor (js/linkedlist.js)
 
 - İfadeler bugün JavaScript olarak değerlendiriliyor (`evalExpr`). Ders kitabındaki `s[i] - 'a'` (C++/Java'da harf koduyla çıkarma) ve `s[i] == s[j]` aynı anlamla çalışmalı. Önerilen yol (kurucunun kararı): harfler, harf başına tek nesne olarak tutulan (interned) bir `Char` nesnesi; `Symbol.toPrimitive` sayı isteyen işlemde (`-`, `<`) harf kodunu, varsayılanda (`+`, `==` bir metinle) harfi verir; aynı harf aynı nesne olduğu için `c1 == c2` doğru çalışır. Metin değişkeninin `s[i]` okuması Proxy ile `Char` döner ve okunan hücreyi `cellReads`'e yazar (dizilerdeki gibi). `'a'` harf sabitini gramer `Char` nesnesine çevirir.
 - Bilinen sapma: iki harfin `+` ile toplanması (`'a' + 'b'`) C++/Java'da sayı, Düğüm'de "ab" olur. Örnekler bunu kullanmaz; dil rehberinde not düşülür.
-- Metin değerinin görsel kaydı: `visual.kind = 'text'`, hücreler harfler; diziyle aynı ölçüler. Kodda `s[...]` ile indekslenen metin değişkenleri canvas'ta harf hücreleri olarak çizilir; hiç indekslenmeyenler (otomatik tamamlamadaki `k` gibi) yalnızca değişkenler panelinde tırnaklı görünür (`"ke"`).
+- Metin şeridi **değişkene** aittir, değere değil (planlayıcının kararı): kodda `s[...]` ile indekslenen her metin değişkeni için bir şerit vardır; şerit değişkenin o anki değerini gösterir, değişken yeni değer alınca (yeniden atama, fonksiyonun ikinci çağrısı) aynı şerit yeni harflerle yeniden çizilir; diziler gibi birikmez. Fonksiyon yereli (parametre `s`) ait olduğu çağrı sürdükçe çizilir, çağrı bitince şeridi kalkar; özyinelemede yalnızca en içteki çağrının şeridi çizilir. Şeridin solunda değişkenin adı yazar. Hiç indekslenmeyen metinler (otomatik tamamlamadaki `k` gibi) yalnızca değişkenler panelinde tırnaklı görünür (`"ke"`). `dsvState`'e `texts: [{name, value, reads}]` eklenir (testler için).
 - Okunan harf hücreleri çerçevelenir, `stats.compare` sayılır (dizilerdeki gibi); indeks değişkenleri (`i`, `j`, `sol`, `sağ`) hücrelerin altında ok olarak (mevcut `markersOf`).
 - 26 hücrelik bir sayı dizisi bir `x - 'a'` ifadesiyle indekslenmişse sütun başlıkları sayı yerine `a`…`z` harfleridir (anagram sayaç dizisi okunur hâle gelir).
 - Değişkenler paneli: metin `"kayak"`, harf `'k'` biçiminde.
@@ -85,13 +88,15 @@ Mobilde ve ders modunda mevcut dizi çizimi gibi ölçeklenir. 26 sütunlu saya�
 
 ### Sayfalar
 
-- `palindrome.html`: iki uçtan iki imleçle (`sol`, `sağ`) palindrom kontrolü; "kayak", "kitap". Fonksiyon olarak: `palindromMu(s)`.
-- `anagram.html`: 26 hücrelik sayaç dizisiyle ("liste" / "silte"; "elma" / "alem"): birinci metin sayaçları artırır, ikinci azaltır, sonra hepsi 0 mı.
+Adlandırma: mevcut sayfalardaki gibi değişken ve fonksiyon adları İngilizce (`isPalindrome`, `isAnagram`, `count`, `left`, `right`, `root`, `insert`, `search`, `prefixNode`, `collect`); yalnızca yorumlar ve ders metni tr/en/de. Kod (ve içindeki kelimeler) üç dilde aynıdır; kelimeler `a`–`z` içinde, mümkünse üç dilde de okunur ("kayak", "radar", "level"; anagram için "listen"/"silent", "elma"/"lame" gibi). Son seçim kurucunun.
+
+- `palindrome.html`: iki uçtan iki imleçle (`left`, `right`; mevcut sınır imleci adları) palindrom kontrolü; bir palindrom ve bir palindrom olmayan kelime. Fonksiyon olarak: `isPalindrome(s)`.
+- `anagram.html`: 26 hücrelik sayaç dizisiyle (`count`): birinci metin sayaçları artırır, ikinci azaltır, sonra hepsi 0 mı; bir anagram çifti ve bir olmayan çift. Fonksiyon olarak: `isAnagram(a, b)`.
 
 ### Alıştırmalar
 
-- `exPalindrome.html`: `palindromMu(s)` yaz.
-- `exAnagram.html`: `anagramMi(a, b)` yaz (farklı uzunluk, tekrar eden harfler gizli testte).
+- `exPalindrome.html`: `isPalindrome(s)` yaz.
+- `exAnagram.html`: `isAnagram(a, b)` yaz (farklı uzunluk, tekrar eden harfler gizli testte).
 
 ## Parça 2: Trie
 
@@ -99,7 +104,7 @@ Mobilde ve ders modunda mevcut dizi çizimi gibi ölçeklenir. 26 sütunlu saya�
 
 | Düğüm | C++ görünümü | Java görünümü | Türkçe kelimeli Düğüm |
 |---|---|---|---|
-| `var kok = new TrieNode()` | `TrieNode* kok = new TrieNode();` | `TrieNode kok = new TrieNode();` | `değişken kok = yeni TrieDüğümü()` |
+| `var root = new TrieNode()` | `TrieNode* root = new TrieNode();` | `TrieNode root = new TrieNode();` | `değişken root = yeni TrieDüğümü()` |
 | `p.children[k]` | `p->children[k]` | `p.children[k]` | `p.çocuklar[k]` |
 | `p.children[k] = new TrieNode()` | aynı biçimde | aynı biçimde | aynı biçimde |
 | `p.isEnd = true` | `p->isEnd = true;` | `p.isEnd = true;` | `p.kelimeSonu = doğru` |
@@ -114,7 +119,7 @@ Mobilde ve ders modunda mevcut dizi çizimi gibi ölçeklenir. 26 sütunlu saya�
 ### Çizim
 
 ```
-          ( )            ← kok
+          ( )            ← root
         k/   \e
       ( )     ( )
       e|       |l
@@ -125,17 +130,17 @@ Mobilde ve ders modunda mevcut dizi çizimi gibi ölçeklenir. 26 sütunlu saya�
 - Yukarıdan aşağı ağaç; çocuklar alfabe sırasıyla soldan sağa; yalnızca dolu çocuklar çizilir.
 - Kenarın ortasında harf (indeks `k`'nin harfi).
 - `isEnd` düğümü çift halka (ya da dolu); değişince anlatım bunu söyler ("'kel' kelimesinin sonu işaretlendi").
-- İşaretçiler (`kok`, `p`) mevcut işaretçi okları gibi; yeni düğüm ve yeni bağ mevcut odak/hayalet (ghost) mekanizmasıyla vurgulanır.
+- İşaretçiler (`root`, `p`) mevcut işaretçi okları gibi; yeni düğüm ve yeni bağ mevcut odak/hayalet (ghost) mekanizmasıyla vurgulanır.
 - Yerleşim: genel çok çocuklu ağaç yerleşimi (yaprak sıradaki boş yuvaya, ebeveyn çocuklarının ortasına; birleşik küme `forestOf` ile aynı fikir). Mobilde ölçeklenir.
 
 ### Sayfalar
 
-- `trie.html`: Trie'ye ekleme ve arama: "kedi", "kel", "kelime", "elma"; `ekle(kok, kelime)`, `ara(kok, kelime)` (var/yok, önek olarak var ama kelime değil).
-- `autocomplete.html`: otomatik tamamlama: önekin düğümüne in (`onekDugumu(kok, onek)`), oradan özyinelemeli `topla(p, k)` ile `isEnd` düğümlerinde kelimeyi `print` et; `k + harf` ile kelime kurulur. Harf, indeksten `'a' + i` ile değil, hazır bir `var alfabe = "abcdefghijklmnopqrstuvwxyz"` metninden `alfabe[i]` ile alınır (iki harf toplamı sapmasından kaçınmak için).
+- `trie.html`: Trie'ye ekleme ve arama: ortak önekli birkaç kelime (ör. "car", "card", "care", "cat", "dog"), her biri ayrı bir `insert(root, "...")` çağrısıyla (metin dizisi yok); `search(root, w)` (var / yok / önek olarak var ama kelime değil).
+- `autocomplete.html`: otomatik tamamlama: önekin düğümüne in (`prefixNode(root, prefix)`), oradan özyinelemeli `collect(p, k)` ile `isEnd` düğümlerinde kelimeyi `print` et; `k + char('a' + i)` ile kelime kurulur.
 
 ### Alıştırma
 
-- `exTrieSearch.html`: `ara(kok, kelime)` yaz; gizli testte önek-ama-kelime-değil durumu.
+- `exTrieSearch.html`: `search(root, w)` yaz; gizli testte önek-ama-kelime-değil durumu.
 
 ## Ortak işler
 
@@ -159,4 +164,12 @@ Mobilde ve ders modunda mevcut dizi çizimi gibi ölçeklenir. 26 sütunlu saya�
 - Gramer kurallarının biçimi (metin sabiti, harf sabiti, `p.children[k]` okuma/yazma, `s.length`).
 - Trie yerleşim algoritmasının ayrıntısı, renkler ve ölçüler (mevcut `--viz-*` tokenlarından).
 - Türkçe kelimeli Düğüm'de `.uzunluk` eşanlamlısı eklenip eklenmeyeceği.
-- Örnek kelimelerin son seçimi (a–z içinde kalmak şartıyla) ve ders metinlerinin ifadesi.
+- Örnek kelimelerin son seçimi (a–z içinde kalmak, üç dilde aynı kalmak şartıyla) ve ders metinlerinin ifadesi.
+
+## Planlayıcının kararları (kullanıcı onayında kontrol için)
+
+1. Kod adları İngilizce, mevcut sayfalardaki gibi (alıştırmaların gizli testi tek, üç dil aynı fonksiyon adını yazar).
+2. Metin dizi hücresine ve düğüm verisine konamaz (açıklayıcı hata).
+3. Metin şeridi değişkene aittir; yeni değerde yeniden çizilir, birikmez; çağrı bitince yerelin şeridi kalkar.
+4. `char('a' + i)` dönüşümü eklenir; otomatik tamamlama harfi böyle bulur (hazır alfabe metni yok).
+5. Tam metin `==` yok (Java `equals` sorunu); harf karşılaştırması serbest.
