@@ -90,7 +90,22 @@ var y = dedupe(x)      // ein Probeaufruf
    "An empty list",
    "Eine leere Liste"
   ]
- ]
+ ],
+ "cases": {
+  "call": "dedupe($l)",
+  "result": "walk($r)",
+  "inputs": {
+   "l": {
+    "type": "list",
+    "values": [
+     1,
+     2
+    ],
+    "sorted": true,
+    "max": 4
+   }
+  }
+ }
 }
 </script>
 <script type="text/plain" id="ex-solution">

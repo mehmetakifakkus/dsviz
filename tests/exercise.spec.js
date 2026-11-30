@@ -202,6 +202,7 @@ for (const lang of ['turkce', 'cpp', 'java'])
 			await setStudent(page, shown);
 			await check(page);
 			await expect(page.locator('.ex-result.ok')).toBeVisible();
+			if (!/^ex(Pascal|GridPaths)\.html$/.test(file)) expect((await page.evaluate(() => window.dsvCasesLast)).found).toBeNull();   // the search finds nothing in this code language either
 			await page.locator('.ex-solution-btn').click();
 			const text = await page.locator('.ex-solution pre').textContent();
 			if (lang !== 'turkce') expect(text).not.toMatch(/\bvar\b/);
@@ -301,14 +302,15 @@ test.describe('comparison drawing', () => {
 		const problems = await openPage(page, 'exReverse.html');
 		await setStudent(page, 'function reverse(head)\n{\n  return head\n}\n');
 		await check(page);
-		const first = page.locator('.ex-result li').first();
+		await expect(page.locator('.ex-result li').first()).toContainText('Karşı örnek: reverse(1 → 2)');   // the counterexample comes first, the fixed rows follow
+		const first = page.locator('.ex-result li').nth(1);
 		await expect(first).toContainText('beklenen "4>3>2>1", senin sonucun "1>2>3>4"');   // the text stays
 		await expect(first.locator('.ex-cmp-side[data-side="expected"] .ex-cmp-item.diff')).toHaveCount(4);
 		await expect(first.locator('.ex-cmp-side[data-side="actual"] .ex-cmp-item.diff')).toHaveCount(4);
 
 		await setStudent(page, 'function reverse(head)\n{\n  return 5\n}\n');                // not a list: values
 		await check(page);
-		await expect(page.locator('.ex-result li').first().locator('.ex-cmp-side[data-side="actual"] .ex-cmp-value')).toHaveText('5');
+		await expect(page.locator('.ex-result li').nth(1).locator('.ex-cmp-side[data-side="actual"] .ex-cmp-value')).toHaveText('5');
 		expect(problems).toEqual([]);
 	});
 
@@ -369,10 +371,10 @@ test.describe('attempt history', () => {
 		await check(page);
 		await page.locator('.ex-history > summary').click();
 		const item = items(page).first();
-		await expect(item.locator('summary')).toContainText('Dört düğümlü listeyi ters çevirince');
+		await expect(item.locator('summary')).toContainText('Karşı örnek: reverse(1 → 2)');   // the counterexample is the first issue
 		await item.locator('summary').click();
 		await expect(item.locator('pre.ex-hist-code')).toHaveText(wrong);
-		await expect(item.locator('.ex-compare')).toHaveCount(1);
+		await expect(item.locator('.ex-compare')).toHaveCount(2);   // the counterexample's drawing and the one of the fixed expectation
 
 		await setStudent(page, 'something else\n');
 		await item.locator('.ex-hist-load').click();
@@ -381,7 +383,7 @@ test.describe('attempt history', () => {
 		await setSetting(page, 'lang', 'en');
 		await reload(page);
 		await expect(items(page)).toHaveCount(1);                            // kept after a reload
-		await expect(items(page).first().locator('summary')).toContainText('Reversing a list of four nodes');
+		await expect(items(page).first().locator('summary')).toContainText('Counterexample: reverse(1 → 2)');
 		expect(problems).toEqual([]);
 	});
 
@@ -466,7 +468,8 @@ test.describe('mistakes: review fixes', () => {
 	test('a null result is drawn like any other value', async ({ page }) => {
 		const problems = await openPage(page, 'exStack.html');
 		await check(page);                                                  // the starter's pop() returns null
-		const first = page.locator('.ex-result li').first();
+		await expect(page.locator('.ex-result li').first()).toContainText('Karşı örnek: ');   // the counterexample row comes first
+		const first = page.locator('.ex-result li').filter({ hasText: 'Üç değer koyup birini çıkarınca' });
 		await expect(first.locator('.ex-cmp-side[data-side="expected"] .ex-cmp-value')).toHaveText('3');
 		await expect(first.locator('.ex-cmp-side[data-side="actual"] .ex-cmp-value')).toHaveText('null');
 		expect(problems).toEqual([]);
@@ -855,11 +858,11 @@ test.describe('counterexamples: check', () => {
 	const TWO_PAIRS = 'function isPalindrome(s)\n{\n  var n = s.length\n  if(n < 2)\n  {\n    return true\n  }\n  if(s[0] != s[n - 1])\n  {\n    return false\n  }\n  if(s[1] != s[n - 2])\n  {\n    return false\n  }\n  return true\n}\n';
 	const lastRun = page => page.evaluate(() => window.dsvCasesLast);
 
-	// until the pages carry their own `cases` (Task 6) the tests put one into the page's JSON
+	// the tests put their own `cases` into the page's JSON (the pages carry theirs now)
 	async function withCases(page, file, cases) {
 		await page.route('**/' + file, async route => {
 			const res = await route.fetch();
-			const body = (await res.text()).replace('<script type="application/json" id="exercise">\n{', '<script type="application/json" id="exercise">\n{"cases": ' + JSON.stringify(cases) + ',');
+			const body = (await res.text()).replace(/(<script type="application\/json" id="exercise">\n)([\s\S]*?)(\n<\/script>)/, (m, a, json, c) => a + JSON.stringify({ ...JSON.parse(json), cases }) + c);   // the test's cases replace the page's own
 			await route.fulfill({ response: res, body });
 		});
 	}
@@ -991,7 +994,7 @@ test.describe('counterexamples: check', () => {
 	});
 
 	test('a page without cases behaves as before', async ({ page }) => {
-		const problems = await openPage(page, 'exLength.html');
+		const problems = await openPage(page, 'exPascal.html');
 		await check(page);
 		await expect(page.locator('.ex-result.bad')).toBeVisible();
 		expect(await lastRun(page)).toBeNull();
@@ -1066,7 +1069,7 @@ test.describe('counterexamples: watch', () => {
 	async function open(page, file, cases, settings) {
 		await page.route('**/' + file, async route => {
 			const res = await route.fetch();
-			const body = (await res.text()).replace('<script type="application/json" id="exercise">\n{', '<script type="application/json" id="exercise">\n{"cases": ' + JSON.stringify(cases) + ',');
+			const body = (await res.text()).replace(/(<script type="application\/json" id="exercise">\n)([\s\S]*?)(\n<\/script>)/, (m, a, json, c) => a + JSON.stringify({ ...JSON.parse(json), cases }) + c);   // the test's cases replace the page's own
 			await route.fulfill({ response: res, body });
 		});
 		return openPage(page, file, settings);
@@ -1230,5 +1233,85 @@ test.describe('counterexamples: watch', () => {
 		expect(stored.code).toBe(TWO_PAIRS);
 		expect(stored.kind).toBe('fail');
 		expect(problems).toEqual([]);
+	});
+});
+
+test.describe('counterexamples: every exercise', () => {
+	const WITH_CASES = FILES.filter(f => !/^ex(Pascal|GridPaths)\.html$/.test(f));
+	const lastRun = page => page.evaluate(() => window.dsvCasesLast);
+	const SUM_LETTERS = 'function isAnagram(a, b)\n{\n  if(a.length != b.length)\n  {\n    return false\n  }\n  var sa = 0\n  var sb = 0\n  for(var i = 0; i < a.length; i++)\n  {\n    sa = sa + (a[i] - \'a\')\n    sb = sb + (b[i] - \'a\')\n  }\n  return sa == sb\n}\n';
+	const TWO_PAIRS = 'function isPalindrome(s)\n{\n  var n = s.length\n  if(n < 2)\n  {\n    return true\n  }\n  if(s[0] != s[n - 1])\n  {\n    return false\n  }\n  if(s[1] != s[n - 2])\n  {\n    return false\n  }\n  return true\n}\n';
+	// each mutant passes every fixed expectation of its page (asserted below: no fixed row appears in the result)
+	const MUTANTS = {
+		'exPalindrome.html': { code: TWO_PAIRS, call: 'isPalindrome("aaabaa")', outcome: 'beklenen false, senin sonucun true' },
+		'exAnagram.html': { code: SUM_LETTERS, call: 'isAnagram("ac", "bb")', outcome: 'beklenen false, senin sonucun true' },
+		'exLength.html': { code: 'function listLength(head)\n{\n  if(head == null)\n  {\n    return 0\n  }\n  var c = 1\n  var p = head\n  while(p.next != null && p.next.next != null)\n  {\n    c = c + 2\n    p = p.next.next\n  }\n  return c\n}\n', call: 'listLength(1 → 1)', outcome: 'beklenen 2, senin sonucun 1' },
+		'exReverse.html': { code: 'function reverse(head)\n{\n  var n = 0\n  var p = head\n  while(p != null)\n  {\n    n++\n    p = p.next\n  }\n  var h = null\n  for(var i = 1; i <= n; i++)\n  {\n    h = new Node(i, h)\n  }\n  return h\n}\n', call: 'reverse(2)', outcome: 'beklenen "2", senin sonucun "1"' },
+		'exAppend.html': { code: 'function append(head, v)\n{\n  var node = new Node(v)\n  if(head == null)\n  {\n    return node\n  }\n  if(head.next == null)\n  {\n    head.next = node\n    return head\n  }\n  head.next.next.next = node\n  return head\n}\n', call: 'append(1 → 1, 9)', error: true },
+		'exDedupe.html': { code: 'function dedupe(head)\n{\n  var p = head\n  while(p != null && p.next != null)\n  {\n    if(p.data == p.next.data)\n    {\n      p.next = p.next.next\n    }\n    p = p.next\n  }\n  return head\n}\n', call: 'dedupe(1 → 1 → 1)', outcome: 'beklenen "1", senin sonucun "1>1"' },
+		'exArrayMax.html': { code: 'function findMax()\n{\n  var m = 0\n  for(var i = 0; i < n; i++)\n  {\n    if(a[i] > m)\n    {\n      m = a[i]\n    }\n  }\n  return m\n}\n', call: 'a = [-2]; findMax()', outcome: 'beklenen -2, senin sonucun 0' }
+	};
+
+	for (const file of WITH_CASES)
+		test(`${file}: the example solution finds nothing, quickly and without skipped cases`, async ({ page }) => {
+			const problems = await openPage(page, file);
+			await setStudent(page, solutionOf(file));
+			await check(page);
+			await expect(page.locator('.ex-result.ok')).toHaveText('Doğru! Alıştırma tamam.');
+			const run = await lastRun(page);
+			expect(run.found).toBeNull();
+			expect(run.skipped).toBe(0);
+			expect(run.tried).toBeGreaterThan(5);
+			expect(run.stopped).toBe('done');
+			expect(run.ms).toBeLessThan(3000);
+			console.log(`${file}: tried ${run.tried} in ${run.ms} ms`);
+			expect(problems).toEqual([]);
+		});
+
+	for (const file of WITH_CASES.filter(f => !MUTANTS[f]))
+		test(`${file}: the starter code shows a counterexample first`, async ({ page }) => {
+			const problems = await openPage(page, file);
+			await check(page);
+			await expect(page.locator('.ex-result.bad')).toBeVisible();
+			await expect(page.locator('.ex-result li').first()).toContainText('Karşı örnek: ');
+			expect((await lastRun(page)).found).not.toBeNull();
+			expect(problems).toEqual([]);
+		});
+
+	for (const [file, m] of Object.entries(MUTANTS))
+		test(`${file}: a solution that passes the fixed tests is caught with the smallest counterexample`, async ({ page }) => {
+			const problems = await openPage(page, file);
+			await setStudent(page, m.code);
+			await check(page);
+			await expect(page.locator('.ex-result.bad')).toBeVisible();
+			const rows = page.locator('.ex-result li');
+			await expect(rows).toHaveCount(1);                              // no fixed expectation fails: the mutant passes them all
+			const text = await rows.first().textContent();
+			expect(text.startsWith('Karşı örnek: ' + m.call + ' — ')).toBe(true);
+			if (m.error) expect(text).toContain('kodun bu girdide hata verdi');
+			else expect(text).toContain(m.outcome);
+			expect((await lastRun(page)).found.shown.tr).toBe(m.call);
+			expect(problems).toEqual([]);
+		});
+
+	test('the shown call is written the same in C++ code', async ({ page }) => {
+		const problems = await openPage(page, 'exPalindrome.html', { codeLang: 'cpp' });
+		const code = await page.evaluate(src => window.dsvCode.toCpp([src])[0], TWO_PAIRS);
+		await setStudent(page, code);
+		await check(page);
+		const first = page.locator('.ex-result li').first();
+		await expect(first).toContainText('Karşı örnek: isPalindrome("aaabaa") — beklenen false, senin sonucun true');
+		await expect(page.locator('.ex-result li')).toHaveCount(1);
+		expect(problems).toEqual([]);
+	});
+
+	test('the exercises without cases never search', async ({ page }) => {
+		for (const file of ['exPascal.html', 'exGridPaths.html']) {
+			const problems = await openPage(page, file);
+			await check(page);
+			await expect(page.locator('.ex-result.bad')).toBeVisible();
+			expect(await lastRun(page)).toBeNull();
+			expect(problems).toEqual([]);
+		}
 	});
 });

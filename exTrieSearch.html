@@ -142,7 +142,27 @@ print search(root, "card")     // ein Probeaufruf
    "The empty word: the root is not a word end",
    "Das leere Wort: die Wurzel ist kein Wortende"
   ]
- ]
+ ],
+ "cases": {
+  "call": "search($root, $w)",
+  "inputs": {
+   "root": {
+    "type": "trie",
+    "words": [
+     "a",
+     "ab",
+     "b",
+     "ba"
+    ],
+    "max": 2
+   },
+   "w": {
+    "type": "text",
+    "letters": "ab",
+    "max": 2
+   }
+  }
+ }
 }
 </script>
 <script type="text/plain" id="ex-solution">

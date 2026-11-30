@@ -14,6 +14,7 @@
  * Generator specs: {type:'text', letters, max, min?}  {type:'list', values, max, min?, sorted?, cycle?, counting?}
  * {type:'array', name, n, values, max, min?, sorted?}  {type:'number', values}  {type:'matrix', name, fills}
  * {type:'tree', max}  {type:'ops', max, values}  {type:'trie', words, max}  {type:'given', items, as}
+ * In `call` and `result` $name is the input of that name; $r is the call's result (in `result`), so no input is called r.
  */
 (function(){
 	var CASE_LIMIT = 2000;
