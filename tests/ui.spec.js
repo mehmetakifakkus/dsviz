@@ -1271,6 +1271,20 @@ test.describe('quiet runs', () => {
 		expect(problems).toEqual([]);
 	});
 
+	test('ending a scratch region after the program was reset leaves the new program alone', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await setBlock(page, 0, 'var keep = new Node(3)\nvar arr = new Array(2)\n');
+		const token = await page.evaluate(() => window.dsvScratchBegin());
+		await page.evaluate(() => window.dsvRunQuiet('var tmp = new Node(5)\n'));
+		await page.evaluate(() => window.dsvRunBlock(0));                       // the student runs the page: the program starts over
+		await page.evaluate(t => window.dsvScratchEnd(t), token);
+		await skipToEnd(page);
+		expect(await valueOf(page, 'keep.data')).toBe(3);                       // its globals are not wiped
+		expect(await page.evaluate(() => typeof window.arr)).toBe('object');
+		expect((await state(page)).nodes).toEqual([3]);                         // the registries are not holed
+		expect(problems).toEqual([]);
+	});
+
 	test('dsvProgramRuns grows when a block runs or the program is reset', async ({ page }) => {
 		const problems = await openPage(page, 'index.html');
 		await setBlock(page, 0, 'var x = new Node(1)\n');

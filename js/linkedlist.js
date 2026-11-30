@@ -3782,10 +3782,12 @@ window.dsvScratchBegin = function(){
 	for(var name in userGlobals)
 		names[name] = true;
 	return {nodes: allNodes.length, arrays: allArrays.length, tries: allTrieNodes.length,
-	        nodeCounter: Node.counter, trieCounter: TrieNode.counter, names: names};
+	        nodeCounter: Node.counter, trieCounter: TrieNode.counter, names: names, runs: programRuns};
 };
 
 window.dsvScratchEnd = function(token){
+	if(token.runs !== programRuns) // the program was reset meanwhile: that already forgot everything, and what is there now is the student's
+		return;
 	allNodes.length = token.nodes;
 	allArrays.length = token.arrays;
 	allTrieNodes.length = token.tries;
