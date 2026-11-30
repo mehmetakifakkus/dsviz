@@ -56,7 +56,7 @@ Henüz değil.
   [ Bu girdide izle ]
 ```
 
-- Çağrı, öğrencinin kod dilinde yazılır (C++'ta `isPalindrome("abca")`, liste için `reverse(1 → 2 → 3)` gibi okunur bir girdi gösterimi; dizi için `a = [3, 1, 2]` ve çağrı).
+- Çağrı, öğrencinin kod dilinde yazılır (C++'ta `isPalindrome("abca")`, liste için `reverse(1 → 2 → 3)` gibi okunur bir girdi gösterimi; dizi için `a = [3, 1, 2], n = 3` ve çağrı: dizi girdisi sayfadaki dizinin ilk `n` hücresidir, kalan hücreler `null`).
 - Öğrencinin kodu o girdide hata verirse ya da sonsuz döngüye girerse: "Karşı örnek: `reverse(boş liste)` — kodun bu girdide hata verdi: <mevcut açıklamalı hata>".
 - Çizim mevcut `dsvCompare` ile (liste, dizi, tek değer).
 - **Bu girdide izle:** öğrencinin bloğunu yeniden çalıştırır, girdiyi kurar ve çağrıyı animasyonla çalıştırır (mevcut oynatıcı; adım adım, geri/ileri). Düzenleyicideki kod değişmez. Düğme, sayfa yeniden yüklenene ya da yeni bir kontrol yapılana kadar durur.

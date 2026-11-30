@@ -637,8 +637,8 @@ test.describe('counterexamples: inputs', () => {
 			a.build();
 			return { show: a.show('en'), code: a.code('cx'), cells: [0, 1, 2, 3, 7].map(i => window.a[i]), n: window.n };
 		});
-		expect(r.show).toBe('a = [3, 1, 2]');
-		expect(r.code).toBe('a[0] = 3\na[1] = 1\na[2] = 2\nn = 3\n');
+		expect(r.show).toBe('a = [3, 1, 2], n = 3');
+		expect(r.code).toBe('a[0] = 3\na[1] = 1\na[2] = 2\na[3] = null\na[4] = null\na[5] = null\na[6] = null\na[7] = null\nn = 3\n');   // the whole page array, as build() leaves it
 		expect(r.cells).toEqual([3, 1, 2, null, null]);
 		expect(r.n).toBe(3);
 		await openPage(page, 'exRowSum.html');
@@ -728,7 +728,7 @@ test.describe('counterexamples: search', () => {
 		expect(r.found.shown.en).toBe('reverse(1 → 2)');
 		expect(r.found.shown.tr).toBe('reverse(1 → 2)');
 		expect(r.found.call).toBe('reverse(new Node(1, new Node(2)))');
-		expect(r.found.watch).toBe('var cxin_l = new Node(1, new Node(2))\nvar cxout = reverse(cxin_l)\nprint cxout\n');
+		expect(r.found.watch).toBe('var cxin_l = new Node(1, new Node(2))\nvar cxout = reverse(cxin_l)\n');   // walk() was compared: Düğüm prints a node otherwise, so nothing is printed
 	});
 
 	test('the watch code runs in the engine', async ({ page }) => {
@@ -1249,7 +1249,7 @@ test.describe('counterexamples: every exercise', () => {
 		'exReverse.html': { code: 'function reverse(head)\n{\n  var n = 0\n  var p = head\n  while(p != null)\n  {\n    n++\n    p = p.next\n  }\n  var h = null\n  for(var i = 1; i <= n; i++)\n  {\n    h = new Node(i, h)\n  }\n  return h\n}\n', call: 'reverse(2)', outcome: 'beklenen "2", senin sonucun "1"' },
 		'exAppend.html': { code: 'function append(head, v)\n{\n  var node = new Node(v)\n  if(head == null)\n  {\n    return node\n  }\n  if(head.next == null)\n  {\n    head.next = node\n    return head\n  }\n  head.next.next.next = node\n  return head\n}\n', call: 'append(1 → 1, 9)', error: true },
 		'exDedupe.html': { code: 'function dedupe(head)\n{\n  var p = head\n  while(p != null && p.next != null)\n  {\n    if(p.data == p.next.data)\n    {\n      p.next = p.next.next\n    }\n    p = p.next\n  }\n  return head\n}\n', call: 'dedupe(1 → 1 → 1)', outcome: 'beklenen "1", senin sonucun "1>1"' },
-		'exArrayMax.html': { code: 'function findMax()\n{\n  var m = 0\n  for(var i = 0; i < n; i++)\n  {\n    if(a[i] > m)\n    {\n      m = a[i]\n    }\n  }\n  return m\n}\n', call: 'a = [-2]; findMax()', outcome: 'beklenen -2, senin sonucun 0' }
+		'exArrayMax.html': { code: 'function findMax()\n{\n  var m = 0\n  for(var i = 0; i < n; i++)\n  {\n    if(a[i] > m)\n    {\n      m = a[i]\n    }\n  }\n  return m\n}\n', call: 'a = [-2], n = 1; findMax()', outcome: 'beklenen -2, senin sonucun 0' }
 	};
 
 	for (const file of WITH_CASES)
@@ -1313,4 +1313,165 @@ test.describe('counterexamples: every exercise', () => {
 			expect(problems).toEqual([]);
 		}
 	});
+});
+
+test.describe('counterexamples: arrays, the page state and the watch', () => {
+	const lastLine = async page => (await outputText(page)).trim().split('\n').pop();
+	const firstRow = page => page.locator('.ex-result li').first().evaluate(li => li.childNodes[0].textContent);   // the row's own text, without its button
+	const ARRAY_ROW = /^Karşı örnek: a = \[([^\]]*)\], n = (\d+); (.*?) — beklenen (\S+), senin sonucun (\S+)$/;
+	const stackOf = page => page.evaluate(() => { const o = []; for (let p = window.topNode; p && o.length < 20; p = p.next) o.push(p.data); return o; });
+
+	// the row names the cells and n; the watch plays exactly that case and prints the row's "senin sonucun"
+	async function watchReproducesRow(page) {
+		const text = await firstRow(page);
+		const m = ARRAY_ROW.exec(text);
+		expect(m, text).not.toBeNull();
+		expect(m[1] === '' ? 0 : m[1].split(', ').length).toBe(Number(m[2]));
+		await page.locator('.ex-result li').first().locator('button.ex-watch').click();
+		await skipToEnd(page);
+		expect(await lastLine(page)).toBe(m[5]);
+		expect(await valueOf(page, 'n')).toBe(Number(m[2]));
+		return m;
+	}
+
+	test('exBinarySearch: a search over a.length gets a row with n, and the watch prints its result', async ({ page }) => {
+		const problems = await openPage(page, 'exBinarySearch.html');
+		await setStudent(page, solutionOf('exBinarySearch.html').replace('var high = n - 1', 'var high = a.length - 1'));
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		const m = await watchReproducesRow(page);
+		expect(m[3]).toMatch(/^search\(\d+\)$/);
+		expect(problems).toEqual([]);
+	});
+
+	test('the array tasks say the function works on the first n cells', () => {
+		for (const file of ['exBinarySearch.html', 'exArrayMax.html', 'exBubbleSort.html']) {
+			const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
+			for (const [lang, words] of [['tr', 'ilk <code>n</code> hücre'], ['en', 'first <code>n</code> cells'], ['de', 'ersten <code>n</code> Zellen']]) {
+				const task = new RegExp('<p data-lang="' + lang + '"><strong>(Görev|Task|Aufgabe)\\.</strong>(.*)</p>').exec(html);
+				expect(task, file + ' ' + lang).not.toBeNull();
+				expect(task[2], file + ' ' + lang).toContain(words);
+			}
+		}
+	});
+
+	test('exArrayMax: a loop over a.length gets a row with n, and the watch prints its result', async ({ page }) => {
+		const problems = await openPage(page, 'exArrayMax.html');
+		await setStudent(page, solutionOf('exArrayMax.html').replace('i < n', 'i < a.length').replace(/print findMax\(\)\n$/, ''));
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		await watchReproducesRow(page);
+		expect(problems).toEqual([]);
+	});
+
+	test('exBubbleSort: the watch of a sort that does nothing prints the unsorted cells, and arrays start at one cell', async ({ page }) => {
+		const problems = await openPage(page, 'exBubbleSort.html');
+		await setStudent(page, 'function sortArray()\n{\n}\n');
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		const text = await firstRow(page);
+		expect(text).toBe('Karşı örnek: a = [2, 1], n = 2; sortArray() — beklenen [1,2], senin sonucun [2,1]');
+		await page.locator('button.ex-watch').click();
+		await skipToEnd(page);
+		expect(await lastLine(page)).toBe('[2,1]');
+		expect(await outputText(page)).not.toContain('tanımsız');
+		const lengths = await page.evaluate(() => window.dsvCases.inputs(JSON.parse(document.getElementById('exercise').textContent).cases).map(c => c.args.a.data.length));
+		expect(Math.min(...lengths)).toBe(1);
+		expect(problems).toEqual([]);
+	});
+
+	test('exBinarySearch: no case has an empty array', async ({ page }) => {
+		await openPage(page, 'exBinarySearch.html');
+		const lengths = await page.evaluate(() => window.dsvCases.inputs(JSON.parse(document.getElementById('exercise').textContent).cases).map(c => c.args.a.data.length));
+		expect(Math.min(...lengths)).toBe(1);
+	});
+
+	test('exBinarySearch: after a passed check the page array, n and search(56) are as after the student\'s run', async ({ page }) => {
+		const problems = await openPage(page, 'exBinarySearch.html');
+		await setStudent(page, solutionOf('exBinarySearch.html'));
+		await page.evaluate(() => window.dsvRunBlock(1));
+		const own = await page.evaluate(() => ({ a: Array.from(window.a), n: window.n }));
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toBeVisible();
+		expect(await page.evaluate(() => ({ a: Array.from(window.a), n: window.n }))).toEqual(own);
+		await runCode(page, 'print search(56)\n');
+		expect(await lastLine(page)).toBe('8');
+		expect(problems).toEqual([]);
+	});
+
+	test('exRowSum: after a passed check the matrix is as after the student\'s run', async ({ page }) => {
+		const problems = await openPage(page, 'exRowSum.html');
+		await setStudent(page, solutionOf('exRowSum.html'));
+		await page.evaluate(() => window.dsvRunBlock(1));
+		const own = await page.evaluate(() => window.g.raw.map(r => r.slice()));
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toBeVisible();
+		expect(await page.evaluate(() => window.g.raw.map(r => r.slice()))).toEqual(own);
+		expect(problems).toEqual([]);
+	});
+
+	test('exStack: after a failed check topNode is the student\'s own stack again', async ({ page }) => {
+		const problems = await openPage(page, 'exStack.html');
+		await setStudent(page, 'function push(v)\n{\n  var node = new Node(v)\n  node.next = topNode\n  topNode = node\n}\nfunction pop()\n{\n  if(topNode == null)\n  {\n    return null\n  }\n  return topNode.data\n}\npush(10)\npush(20)\nprint pop()\n');
+		await page.evaluate(() => window.dsvRunBlock(1));
+		const own = await stackOf(page);
+		expect(own).toEqual([20, 10]);
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		await expect(page.locator('.ex-result li').first()).toContainText('Karşı örnek: ');
+		expect(await stackOf(page)).toEqual(own);
+		expect(problems).toEqual([]);
+	});
+
+	test('exStack: a missing push is named in the row, not an internal name', async ({ page }) => {
+		const problems = await openPage(page, 'exStack.html');
+		await setStudent(page, 'function pop()\n{\n  return null\n}\n');
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		const text = await firstRow(page);
+		expect(text).toMatch(/^Karşı örnek: /);
+		expect(text).toContain('push');
+		expect(text).not.toMatch(/\bfn\b/);
+		expect(problems).toEqual([]);
+	});
+
+	test('a search that fails itself writes a warning with the reason, and the check still ends', async ({ page }) => {
+		await page.addInitScript(() => { window.dsvCasesOptions = { onProgress: () => { throw new Error('probe failure'); } }; });
+		const warnings = [];
+		page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()); });
+		const problems = await openPage(page, 'exPalindrome.html');
+		await setStudent(page, solutionOf('exPalindrome.html'));
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toBeVisible();
+		expect(await page.evaluate(() => window.dsvCasesLast.stopped)).toBe('error');
+		expect(warnings.some(w => w.includes('probe failure'))).toBe(true);
+		expect(problems).toEqual([]);
+	});
+
+	for (const [w, h] of [[1280, 900], [390, 844]])
+		test(`the loading screen covers the code card and the drawing card, not the top bar (${w} px)`, async ({ page }) => {
+			await page.setViewportSize({ width: w, height: h });
+			await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 50 }; });
+			const problems = await openPage(page, 'exPalindrome.html');
+			await setStudent(page, solutionOf('exPalindrome.html'));
+			await page.evaluate(() => document.querySelector('.ex-check').click());
+			await expect(page.locator('.ex-searching-veil')).toBeAttached();
+			await page.evaluate(() => window.scrollTo(0, 400));
+			await page.waitForTimeout(100);
+			const g = await page.evaluate(() => {
+				const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+				const screen = document.querySelector('.ex-searching'), viz = document.querySelector('.card.viz'), top = document.querySelector('.topbar').getBoundingClientRect();
+				const v = viz.getBoundingClientRect(), hit = document.elementFromPoint(v.left + v.width / 2, top.top + top.height / 2);
+				return { veil: box(document.querySelector('.ex-searching-veil')), viz: box(viz), screen: box(screen), code: box(screen.parentNode),
+				         isCode: screen.parentNode.matches('.code-card'), topbarHit: !!(hit && hit.closest('.topbar')) };
+			});
+			const covers = (a, b) => a.forEach((x, i) => expect(Math.abs(x - b[i]), JSON.stringify([a, b])).toBeLessThanOrEqual(2));   // up to the card's border
+			covers(g.veil, g.viz);
+			expect(g.isCode).toBe(true);
+			covers(g.screen, g.code);
+			expect(g.topbarHit).toBe(true);
+			await expect(page.locator('.ex-result.ok')).toBeVisible({ timeout: 20000 });
+			await expect(page.locator('.ex-searching-veil')).toHaveCount(0);
+			expect(problems).toEqual([]);
+		});
 });

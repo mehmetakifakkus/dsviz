@@ -6,10 +6,12 @@
  * `inputs` (the first key changes slowest) and each generator's own order (shorter first, then in the order of
  * its letters / values). At most CASE_LIMIT cases come back, and no more than that are ever generated.
  *   Case = {size, args: {name: Arg}}
- *   Arg  = {kind, data, show(lang), code(varName), build()}
+ *   Arg  = {kind, data, spec, show(lang), code(varName), build()}
  * data is the plain JSON of the input; show is what the student reads; code is the Düğüm that builds the input
  * for the animated run; build() makes the program value, fresh on every call (it uses the engine's Node and
  * TrieNode, and sets the page's own array or matrix and its length variable).
+ * An array input is the first n cells of the page's array: build() and code() set those cells, every other cell of
+ * the page's array to null and the length variable to n; show() names both (a = [1, 2], n = 2).
  *
  * Generator specs: {type:'text', letters, max, min?}  {type:'list', values, max, min?, sorted?, cycle?, counting?}
  * {type:'array', name, n, values, max, min?, sorted?}  {type:'number', values}  {type:'matrix', name, fills}
@@ -236,8 +238,14 @@
 		return node;
 	}
 
+	// how many cells of the page's array an array input sets: all of them (the cells after the input's become null)
+	function arraySize(spec, data){
+		var arr = window[spec.name];
+		return Math.max(spec.max || 0, data.length, Number(arr && arr.length) || 0);
+	}
+
 	function makeArg(kind, data, spec){
-		var arg = {kind: kind, data: data};
+		var arg = {kind: kind, data: data, spec: spec};
 		arg.show = function(lang){
 			switch(kind){
 				case 'text': return '"' + data + '"';
@@ -245,7 +253,7 @@
 					if(!data.values.length) return word('emptyList', lang);
 					var s = data.values.join(' → ');
 					return data.cycleTo === null ? s : s + ' ↩ ' + word('node', lang) + ' ' + (data.cycleTo + 1);
-				case 'array': return spec.name + ' = [' + data.join(', ') + ']';
+				case 'array': return spec.name + ' = [' + data.join(', ') + '], ' + spec.n + ' = ' + data.length;
 				case 'number': return String(data);
 				case 'matrix': return spec.name + ' = [' + data.map(function(row){ return '[' + row.join(', ') + ']'; }).join(', ') + ']';
 				case 'tree': return data ? treeShow(data) : word('emptyTree', lang);
@@ -272,8 +280,8 @@
 						out.push(last + '.next = ' + target + '\n');
 					}
 					return out.join('');
-				case 'array':
-					data.forEach(function(x, j){ out.push(spec.name + '[' + j + '] = ' + x + '\n'); });
+				case 'array':   // the same state as build(): the run must see exactly the array the search used
+					for(i = 0; i < arraySize(spec, data); i++) out.push(spec.name + '[' + i + '] = ' + (i < data.length ? data[i] : 'null') + '\n');
 					out.push(spec.n + ' = ' + data.length + '\n');
 					return out.join('');
 				case 'matrix':
@@ -304,7 +312,7 @@
 				case 'tree': return treeBuild(data);
 				case 'ops': return data.map(function(o){ return o.slice(); });
 				case 'array':
-					var arr = window[spec.name], size = Math.max(spec.max || 0, data.length, Number(arr && arr.length) || 0);
+					var arr = window[spec.name], size = arraySize(spec, data);
 					for(i = 0; i < size; i++) arr[i] = i < data.length ? data[i] : null;
 					window[spec.n] = data.length;
 					return arr;
@@ -387,6 +395,47 @@
 
 	// ---- the search: the student's function against the example solution, case after case
 
+	// what a search overwrites on the page: the cells and the length variable of every array input, the cells of every
+	// matrix input and the variables `before` assigns. keep(cases) takes them now and returns the function that puts
+	// them back; after a program reset it does nothing (what is there then belongs to the new run).
+	function keep(cases){
+		var runs = window.dsvProgramRuns(), saved = [];
+		function variable(name){ saved.push({name: name, had: name in window, value: window[name]}); }
+		Object.keys(cases.inputs || {}).forEach(function(key){
+			var spec = cases.inputs[key], kind = spec.type == 'given' ? spec.as : spec.type, v = window[spec.name], i;
+			if(kind == 'array'){
+				variable(spec.name);
+				variable(spec.n);
+				if(v){
+					var cells = [];
+					for(i = 0; i < v.length; i++) cells.push(v[i]);
+					saved.push({array: v, cells: cells});
+				}
+			}
+			else if(kind == 'matrix'){
+				variable(spec.name);
+				if(v && v.raw) saved.push({matrix: v, rows: v.raw.map(function(row){ return row.slice(); })});
+			}
+		});
+		String(cases.before || '').split(/[;\n]/).forEach(function(part){
+			var m = /^\s*([A-Za-z_]\w*)\s*=(?!=)/.exec(part);
+			if(m) variable(m[1]);
+		});
+		return function restore(){
+			if(window.dsvProgramRuns() !== runs) return;
+			saved.forEach(function(x){
+				if(x.array){
+					for(var i = 0; i < x.cells.length; i++) x.array[i] = x.cells[i];
+					x.array.length = x.cells.length;
+				}
+				else if(x.matrix)
+					x.rows.forEach(function(row, r){ row.forEach(function(cell, c){ x.matrix.raw[r][c] = cell; }); });
+				else if(x.had) window[x.name] = x.value;
+				else delete window[x.name];
+			});
+		};
+	}
+
 	var DEFAULT_OPTIONS = {cases: 2000, ms: 5000, slice: 40, delay: 0};
 
 	// walks over code or an expression and hands every piece to f(kind, text): kind is 'string', 'name' or 'hole' ($name or $r);
@@ -419,6 +468,15 @@
 			}
 		}
 		return {code: kept.join('\n') + '\n', names: names};
+	}
+
+	// the calls of a stack case as one expression that gives what every pop gave; each operation is called by its own
+	// name (pre + name), so that a missing or broken push is named as push in the student's error
+	function opsCalls(list, pre){
+		return '(function(){ var __pops = []; ' + list.map(function(o){
+			var c = pre + o[0] + '(' + (o.length > 1 ? JSON.stringify(o[1]) : '') + ')';
+			return o[0] == 'pop' ? '__pops.push(' + c + ');' : c + ';';
+		}).join(' ') + ' return __pops; })()';
 	}
 
 	function randomPrefix(){
@@ -468,6 +526,22 @@
 
 	var WATCH_IN = 'cxin_', WATCH_OUT = 'cxout';
 
+	// the watch's last print shows what was compared, in a form Düğüm prints the same way as the row: the call's value
+	// when that is what was compared; the first n cells when the result is Array.from(a).slice(0, n) (written as JSON
+	// writes it, [2,1]); nothing when Düğüm has no such print (a list as walk() writes it, or any other result)
+	function watchPrint(cases, item){
+		var compared = cases.result ? String(cases.result).trim() : '$r';
+		if(compared == '$r')
+			return unwrapHelpers(cases.call) == cases.call ? 'print ' + WATCH_OUT + '\n' : '';
+		var m = /^Array\.from\(\s*([A-Za-z_]\w*)\s*\)\.slice\(\s*0\s*,\s*([A-Za-z_]\w*)\s*\)$/.exec(compared);
+		var arg = m && Object.keys(item.args).map(function(n){ return item.args[n]; }).filter(function(a){
+			return a.kind == 'array' && a.spec.name == m[1] && a.spec.n == m[2];
+		})[0];
+		if(!arg) return '';
+		var cells = arg.data.map(function(x, i){ return m[1] + '[' + i + ']'; });
+		return 'print "[" + ' + (cells.length ? cells.join(' + "," + ') + ' + ' : '') + '"]"\n';
+	}
+
 	function foundOf(cases, item, expected, actual, error){
 		var names = Object.keys(item.args), expectedData = dataOf(expected);
 		var template = unwrapHelpers(cases.call), args = {}, usedNames = {};
@@ -499,7 +573,7 @@
 			shown[lang] = line;
 		});
 		// the watch plays the case in the student's own animated run: the input is stored under names a student does not
-		// use (the page's variables stay as they are), and what the call gave is printed last
+		// use (an array or matrix input is the page's own, set as the search set it), and what was compared is printed last
 		var watch = watchBefore(cases.before);
 		names.forEach(function(n){
 			var arg = item.args[n];
@@ -507,7 +581,7 @@
 			else watch += arg.data.map(function(o){ return (o[0] == 'pop' ? 'print ' : '') + o[0] + '(' + (o.length > 1 ? o[1] : '') + ')\n'; }).join('');   // every pop is printed
 		});
 		var watchCall = fill(function(arg, name){ return arg.kind == 'ops' ? '' : WATCH_IN + name; });
-		if(watchCall.trim() !== '') watch += 'var ' + WATCH_OUT + ' = ' + watchCall + '\nprint ' + WATCH_OUT + '\n';
+		if(watchCall.trim() !== '') watch += 'var ' + WATCH_OUT + ' = ' + watchCall + '\n' + watchPrint(cases, item);
 		var shape = window.dsvCompare ? window.dsvCompare.shape(cases.result || cases.call, expectedData)
 			: /^\s*(walk|back)\s*\(/.test(cases.result || cases.call) ? 'list' : Array.isArray(expectedData) ? 'array' : 'value';
 		return {call: literal, shown: shown, expected: expectedData, actual: error ? null : dataOf(actual), error: error || null,
@@ -525,13 +599,14 @@
 
 		return new Promise(function(resolve, reject){
 			var all = inputs(cases), total = Math.min(all.length, opt.cases);
-			var started = Date.now(), runs = window.dsvProgramRuns(), outer = window.dsvScratchBegin();
+			var started = Date.now(), runs = window.dsvProgramRuns(), restore = keep(cases), outer = window.dsvScratchBegin();
 			var prefix = randomPrefix(), fns = functionsOf(solutionSource), renamed = {};
 			var tried = 0, skipped = 0, found = null, closed = false;
 
-			function close(){
+			function close(){   // every way the search ends comes here: the page's own variables get back what they held
 				if(closed) return;
 				closed = true;
+				restore();
 				window.dsvScratchEnd(outer);
 			}
 			function done(stopped){
@@ -557,7 +632,7 @@
 					if(kind != 'hole') return undefined;
 					if(piece == '$r') return '__r';
 					var arg = item.args[piece.slice(1)];
-					return arg && arg.kind == 'ops' ? '__ops(__a.' + piece.slice(1) + ')' : '__a.' + piece.slice(1);
+					return arg && arg.kind == 'ops' ? opsCalls(arg.data, pre) : '__a.' + piece.slice(1);
 				};
 				if(cases.before){
 					got = window.dsvEvalQuiet(cases.before, {});
@@ -567,14 +642,7 @@
 				catch(err){ return {ok: false, error: String(err && err.message || err)}; }
 				var call = rewrite(cases.call, use), expression = call;
 				if(cases.result) expression = '(function(__r){ return (' + rewrite(cases.result, use) + '\n); })(' + call + '\n)';
-				var env = {__a: built, __ops: function(list){   // the calls of a stack case: what every pop gave
-					var out = [];
-					list.forEach(function(op){
-						var fn = window[pre + op[0]], v = op.length > 1 ? fn(op[1]) : fn();
-						if(op[0] == 'pop') out.push(v === undefined ? null : v);
-					});
-					return out;
-				}};
+				var env = {__a: built};
 				for(var h in (helpers || {})) env[h] = helpers[h];
 				got = window.dsvEvalQuiet(expression, env);
 				return got.ok ? {ok: true, json: plainJson(got.value)} : {ok: false, error: got.error};
@@ -611,5 +679,5 @@
 		});
 	}
 
-	window.dsvCases = {inputs: inputs, search: search};
+	window.dsvCases = {inputs: inputs, search: search, keep: keep};
 })();

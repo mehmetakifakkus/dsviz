@@ -16,9 +16,11 @@
  *
  * Checking: the student's block runs the normal way (animated, errors in the output panel); then the test and
  * the expressions run quietly (see dsvRunQuiet / dsvEvalQuiet in js/linkedlist.js), so the student's drawing
- * stays as it was. When the fixed tests are fine (and the page has "cases") the check also searches small inputs for
- * one where the solution and the example solution differ: that counterexample is shown and kept first (a
- * result {counter: true, i: -1, label: call, shown: {tr, en, de}, ...}). What the student did is kept in localStorage 'dsv-exercises': {file: {done, attempts}}.
+ * stays as it was. Unless the hidden test code itself fails (and when the page has "cases"), the check also searches
+ * small inputs for one where the solution and the example solution differ, whether or not the expressions passed:
+ * that counterexample is shown and kept first (a result {counter: true, i: -1, label: call, shown: {tr, en, de}, ...}).
+ * The page's variables that the hidden test and the search overwrite (see dsvCases.keep) get back what the student's
+ * run left in them. What the student did is kept in localStorage 'dsv-exercises': {file: {done, attempts}}.
  */
 (function(){
 	var KEY = 'dsv-exercises';
@@ -308,7 +310,11 @@
 			var source = document.getElementById('ex-solution');
 			var done = function(){ clearTimeout(timer); screen.remove(); };
 			return window.dsvCases.search(spec.cases, source ? source.textContent : '', {walk: walk, back: back}, options).then(function(r){ done(); return r; },
-				function(){ done(); return {tried: 0, total: 0, skipped: 0, ms: 0, stopped: 'error', found: null}; });
+				function(err){
+					done();
+					if(window.console) console.warn('counterexample search failed:', err && err.message || err);   // a bug of the search must not look like a clean pass
+					return {tried: 0, total: 0, skipped: 0, ms: 0, stopped: 'error', found: null};
+				});
 		}
 		// the counterexample as a result record and as the text of its row
 		function counterResult(found){
@@ -330,6 +336,8 @@
 			}
 			var typed = window.dsvPrintedText();      // what the student's run printed (the output panel fills only while it is animated)
 			var failures = [];
+			// the page's arrays, matrices and stack top as the student's run left them: the hidden test and the search change them
+			var restore = spec.cases && window.dsvCases ? window.dsvCases.keep(spec.cases) : function(){};
 			var ran = spec.test ? window.dsvRunQuiet(spec.test) : {ok: true, error: ''};
 			var testError = ran.ok ? null : ran.error;
 			if(!ran.ok)
@@ -350,6 +358,7 @@
 				});
 
 			function finish(found){
+				restore();
 				if(found)
 					failures.unshift(counterResult(found));
 				rec.attempts += 1;

@@ -422,6 +422,32 @@ test.describe('phone', () => {
 	});
 });
 
+test.describe('the drawing card stays in view', () => {
+	test('on a wide screen it is sticky and stays at its offset while the page scrolls', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		const problems = await openPage(page, 'mergeSort.html');
+		const card = page.locator('.card.viz');
+		const style = await card.evaluate(e => ({ position: getComputedStyle(e).position, top: parseFloat(getComputedStyle(e).top) }));
+		expect(style.position).toBe('sticky');
+		await page.evaluate(() => window.scrollTo(0, 900));
+		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(800);
+		await expect.poll(() => card.evaluate(e => Math.round(e.getBoundingClientRect().top))).toBe(style.top);
+		expect(problems).toEqual([]);
+	});
+
+	test('on a phone the card starts at the top of its column', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const problems = await openPage(page, 'mergeSort.html');
+		const tops = () => page.evaluate(() => [document.querySelector('.card.viz'), document.querySelector('.viz-col')].map(e => Math.round(e.getBoundingClientRect().top)));
+		let [card, col] = await tops();
+		expect(card).toBe(col);
+		await page.evaluate(() => window.scrollTo(0, 600));
+		[card, col] = await tops();
+		expect(card).toBe(col);
+		expect(problems).toEqual([]);
+	});
+});
+
 test('on a wide screen the panels do not fold', async ({ page }) => {
 	const problems = await openPage(page, 'index.html');
 	await expect(page.locator('.viz-folds')).toBeHidden();
