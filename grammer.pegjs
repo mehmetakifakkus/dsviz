@@ -210,6 +210,7 @@ block_item
 	/ object_statement	
 	/ Object_Constructor
 	/ free_item
+	/ field_index_assignment
 	/ matrix_assignment
 	/ index_assignment
 		
@@ -261,12 +262,14 @@ init_declarator_list
  = 	first:init_declarator rest:(',' _ init_declarator)* _ nl { return [first].concat(rest.map(function(r){ return r[2]; })); }
 
 init_declarator
-	= _ left:name _"="_ exp: (array_constructor / node / dogru / yanlis / (o:object_poperty !(_ [-+*/%(=<>!&|]) { return o; }) / bool_expression / expression_statement) _ nl{   // taban(x) + 1 is a call in an expression
+	= _ left:name _"="_ exp: (trie_constructor / array_constructor / node / dogru / yanlis / (o:object_poperty !(_ [-+*/%(=<>!&|[]) { return o; }) / bool_expression / expression_statement) _ nl{   // taban(x) + 1 is a call in an expression
 
 	if( typeof(exp) == 'boolean')
     	return {'lhs': left, 'rhs': exp.toString()}; // evaluate it, then return it
     else if(exp.type == 'node') // x = new Node(9): without this it was read as "x = new" and "Node(9)"
         return {'lhs': left, 'rhs': exp, 'text': left + ' = ' + nodeText(exp)};
+    else if(exp.type == 'trie node') // root = new TrieNode()
+        return {'lhs': left, 'rhs': exp, 'text': left + ' = new TrieNode()'};
     else if(exp.type == 'array') // table = new Array(5)
         return {'lhs': left, 'rhs': exp, 'text': left + ' = new Array(' + exp.size + (exp.size2 ? ', ' + exp.size2 : '') + ')'};
     else
@@ -318,6 +321,25 @@ array_constructor
 index_access
  = name _ '[' _ expression_statement _ ']' (_ '[' _ expression_statement _ ']')? ('.' name)* { return text(); }   // g[i][j]: a cell of a matrix
 
+// new TrieNode(): a node of a trie, with 26 empty children and isEnd false
+trie_constructor
+ = _ 'new'? _ 'TrieNode' !idChar _ '(' _ ')' _ comment? _ &nl {
+	return {'type': 'trie node', 'lineNumber': location().start.line};
+ }
+
+// p.children[k], root.children[w[i] - 'a'].isEnd: a cell of a field that is an array (a trie node's children)
+field_index_access
+ = name ('.' name)+ _ '[' _ expression_statement _ ']' ('.' name)* { return text(); }
+
+// p.children[k] = new TrieNode() / null / q
+field_index_assignment
+ = _ v:name prop:('.' n:name { return n; })+ _ '[' _ i:expression_statement _ ']' _ '=' !'=' _ right:(t:trie_constructor { return t; } / e:expression_statement { return e.text.trim(); }) _ nl {
+	var target = [v].concat(prop.slice(0, -1)).join('.'), field = prop[prop.length - 1];
+	var rhsText = typeof right === 'string' ? right : 'new TrieNode()';
+	return {'type': 'field index assignment', '#evaluation': 0, 'target': target, 'field': field, 'index': i.text, 'rhs': right,
+	        'text': target + '.' + field + '[' + i.text + '] = ' + rhsText, 'lineNumber': location().start.line};
+ }
+
 // g[i][j] = v: a cell of a matrix (new Array(3, 4))
 matrix_assignment
  = _ a:name _ '[' _ r:expression_statement _ ']' _ '[' _ c:expression_statement _ ']' _ '=' !'=' _ right:(Object_Constructor / e:expression_statement { return e.text.trim(); }) _ nl {
@@ -355,7 +377,7 @@ node_value
 /////////////////////////       Object properties        ////////////////
   
 left_right_object_poperty   												// pointer hareketi icin p1 = p1.next
- = propL: object_poperty _ "=" _ propR: object_poperty !(_ [-+*/%]) _ nl{   // p1 = p1.next, but not p = p.data + 1
+ = propL: object_poperty _ "=" _ propR: object_poperty !(_ [-+*/%[]) _ nl{   // p1 = p1.next, but not p = p.data + 1
  	return {'type': 'object property left-right', '#evaluation': 0, 'lhs': propL.variable, 'propertyLeft': propL.property, 'rhs': propR.variable, 'propertyRight': propR.property, 'lineNumber': location().start.line}
   } 
 
@@ -365,7 +387,7 @@ left_object_poperty												// bağ kurmak icin x.next = q;  x.next = Node(11
   } 
 
 right_object_poperty   												// pointer hareketi icin p1 = p1.next
- = left:name _ "=" _ prop:object_poperty !(_ [-+*/%]) _ nl{   // p1 = p1.next, but not s = p.data + 1
+ = left:name _ "=" _ prop:object_poperty !(_ [-+*/%[]) _ nl{   // p1 = p1.next, but not s = p.data + 1
  	return {'type': 'object property right', '#evaluation': 0, 'lhs': left, 'property': prop.property, 'rhs': prop.variable, 'lineNumber': location().start.line}
   }  
 
@@ -394,6 +416,7 @@ Factor
   = "(" _ expr:expression_statement _ ")" { return expr; }
   / c:call_expression { return c; }
   / ia:index_access { return ia; }
+  / fa:field_index_access { return fa; }
   / op: object_poperty {return op.text;}
   / s:StringLiteral { return text(); }       // "kayak": a text
   / CharLiteral { return text(); }           // 'a': a letter
@@ -451,7 +474,7 @@ comparison
 
 condition_operand
  = "(" _ c:or_condition _ ")" !(_ ('+' / '-' / '*' / '/' / '%')) { return '(' + c + ')'; }
- / o:object_poperty !(_ [-+*/%]) { return o.text; }   // node.data + 1 is an expression, not a lone field
+ / o:object_poperty !(_ [-+*/%[]) { return o.text; }   // node.data + 1 is an expression, not a lone field (nor p.children[k])
  / e:expression_statement { return e.text; }
 
 logical_and

@@ -524,3 +524,18 @@ test('the Java view reads a letter of a String inside brackets with charAt', () 
 	const [nested] = w.dsvCode.toJava(['var s = "ab"\nvar t = "ba"\nvar i = 0\nvar c = s[t[i] - \'a\']\n']);
 	expect(nested).toContain("char c = s.charAt(t.charAt(i) - 'a');");
 });
+
+test('tries: new TrieNode(), children[k] read and written', () => {
+	expect(parse('var root = new TrieNode()\n')[0]).toMatchObject({ type: 'declaration', lhs: 'root', rhs: { type: 'trie node' } });
+	expect(parse('root = new TrieNode()\n')[0]).toMatchObject({ type: 'assignment', rhs: { type: 'trie node' } });
+	expect(parse('p.children[k] = new TrieNode()\n')[0]).toMatchObject({ type: 'field index assignment', target: 'p', field: 'children', index: 'k', rhs: { type: 'trie node' } });
+	expect(parse("p.children[w[i] - 'a'] = null\n")[0]).toMatchObject({ type: 'field index assignment', index: 'w[i] - __chr("a")', rhs: 'null' });
+	expect(parse('root.children[0] = q\n')[0]).toMatchObject({ type: 'field index assignment', target: 'root', rhs: 'q' });
+	expect(parse('p = p.children[k]\n')[0]).toMatchObject({ type: 'assignment', lhs: 'p', rhs: 'p.children[k]' });
+	expect(parse("var q = root.children[w[0] - 'a']\n")[0].rhs).toBe('root.children[w[0] - __chr("a")]');
+	const f = parse('function f(p, k)\n{\n  if(p.children[k] == null)\n    return false\n  return p.children[k].isEnd\n}\n')[0];
+	expect(f.body[0].text).toBe('p.children[k] == null');
+	expect(f.body[1].text).toBe('p.children[k].isEnd');
+	expect(parse('p.isEnd = true\n')[0]).toMatchObject({ type: 'object property left' });
+	expect(parse('collect(p.children[i], k + char(\'a\' + i))\n')[0].text).toBe('collect(p.children[i], k + __toChar(__code("a") + i))');
+});
