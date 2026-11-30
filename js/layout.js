@@ -127,7 +127,9 @@
 			['exTreeSum.html', {tr: 'Ağaçtaki değerlerin toplamı', en: 'The sum of the values in a tree', de: 'Die Summe der Werte eines Baums'}],
 			['exStack.html', {tr: 'Bağlı listeyle yığın', en: 'A stack with a linked list', de: 'Ein Stapel mit einer verketteten Liste'}],
 			['exIsSorted.html', {tr: 'Liste sıralı mı?', en: 'Is the list sorted?', de: 'Ist die Liste sortiert?'}],
-			['exHasCycle.html', {tr: 'Listede döngü var mı?', en: 'Does the list have a cycle?', de: 'Hat die Liste einen Zyklus?'}]
+			['exHasCycle.html', {tr: 'Listede döngü var mı?', en: 'Does the list have a cycle?', de: 'Hat die Liste einen Zyklus?'}],
+			['exPalindrome.html', {tr: 'Palindrom mu?', en: 'Is it a palindrome?', de: 'Ist es ein Palindrom?'}],
+			['exAnagram.html', {tr: 'Anagram mı?', en: 'Is it an anagram?', de: 'Ist es ein Anagramm?'}]
 		]}
 	];
 

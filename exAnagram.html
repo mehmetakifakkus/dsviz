@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alıştırma: anagram mı? | Bağlı Listeler</title>
+<script src="js/i18n.js"></script> <!-- settings, language and theme, before the page is drawn -->
+<link rel="stylesheet" href="vendor/codemirror-5.25.2/codemirror.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="lesson">
+<h1 data-lang="tr">Alıştırma: anagram mı?</h1>
+<h1 data-lang="en">Exercise: is it an anagram?</h1>
+<h1 data-lang="de">Übung: ist es ein Anagramm?</h1>
+
+<p data-lang="tr"><strong>Görev.</strong> <code>isAnagram(a, b)</code> fonksiyonunu yaz: <code>a</code> ve <code>b</code> aynı harfleri aynı sayıda kullanıyorsa <code>true</code>, kullanmıyorsa <code>false</code> döndürsün. Metinlerde yalnızca <code>a</code>–<code>z</code> küçük harfleri var. Çalıştır ile denemeni izle, Kontrol et ile cevabını sına.</p>
+<p data-lang="en"><strong>Task.</strong> Write the function <code>isAnagram(a, b)</code>: it returns <code>true</code> if <code>a</code> and <code>b</code> use the same letters the same number of times, <code>false</code> otherwise. The texts hold only the lowercase letters <code>a</code>–<code>z</code>. Use Run to watch your attempt and Check to test your answer.</p>
+<p data-lang="de"><strong>Aufgabe.</strong> Schreibe die Funktion <code>isAnagram(a, b)</code>: sie gibt <code>true</code> zurück, wenn <code>a</code> und <code>b</code> dieselben Buchstaben gleich oft verwenden, sonst <code>false</code>. Die Texte enthalten nur die Kleinbuchstaben <code>a</code>–<code>z</code>. Mit Ausführen siehst du deinen Versuch, mit Prüfen testest du deine Antwort.</p>
+
+<textarea id="text1" class="deneme">
+var first = "listen"        // örnek iki kelime
+var second = "silent"
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="en">
+var first = "listen"        // two sample words
+var second = "silent"
+</script>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="de">
+var first = "listen"        // zwei Beispielwörter
+var second = "silent"
+</script>
+
+<textarea id="text2" class="deneme">
+function isAnagram(a, b)
+{
+  // buraya yaz
+  return false
+}
+print isAnagram(first, second)     // deneme çağrısı
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="en">
+function isAnagram(a, b)
+{
+  // write here
+  return false
+}
+print isAnagram(first, second)     // a trial call
+</script>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="de">
+function isAnagram(a, b)
+{
+  // hier schreiben
+  return false
+}
+print isAnagram(first, second)     // ein Probeaufruf
+</script>
+
+<ol class="ex-hints" data-lang="tr"><li>Uzunlukları farklıysa anagram olamazlar.</li><li>26 hücreli bir sayaç dizisi kur; bir harfin hücresi <code>c - 'a'</code>.</li><li>Birinci kelimenin harfleri sayaçları artırsın, ikincininkiler azaltsın; sonunda hepsi 0 mı, ona bak.</li></ol>
+<ol class="ex-hints" data-lang="en"><li>If the lengths differ, they cannot be anagrams.</li><li>Make an array of 26 counters; the cell of a letter is <code>c - 'a'</code>.</li><li>Let the letters of the first word increase the counters and those of the second decrease them; in the end check that all are 0.</li></ol>
+<ol class="ex-hints" data-lang="de"><li>Sind die Längen verschieden, können sie keine Anagramme sein.</li><li>Lege ein Array mit 26 Zählern an; die Zelle eines Buchstabens ist <code>c - 'a'</code>.</li><li>Die Buchstaben des ersten Wortes erhöhen die Zähler, die des zweiten verringern sie; prüfe am Ende, ob alle 0 sind.</li></ol>
+
+<script type="application/json" id="exercise">
+{
+ "block": 2,
+ "test": "",
+ "expect": [
+  [
+   "isAnagram(\"listen\", \"silent\")",
+   true,
+   "\"listen\" ve \"silent\"",
+   "\"listen\" and \"silent\"",
+   "\"listen\" und \"silent\""
+  ],
+  [
+   "isAnagram(\"aab\", \"abb\")",
+   false,
+   "\"aab\" ve \"abb\": aynı harfler, farklı sayılar",
+   "\"aab\" and \"abb\": the same letters, different counts",
+   "\"aab\" und \"abb\": dieselben Buchstaben, andere Anzahlen"
+  ],
+  [
+   "isAnagram(\"abc\", \"ab\")",
+   false,
+   "Farklı uzunluk",
+   "Different lengths",
+   "Verschiedene Längen"
+  ],
+  [
+   "isAnagram(\"\", \"\")",
+   true,
+   "İki boş metin",
+   "Two empty texts",
+   "Zwei leere Texte"
+  ],
+  [
+   "isAnagram(\"hello\", \"world\")",
+   false,
+   "\"hello\" ve \"world\"",
+   "\"hello\" and \"world\"",
+   "\"hello\" und \"world\""
+  ]
+ ]
+}
+</script>
+<script type="text/plain" id="ex-solution">
+function isAnagram(a, b)
+{
+  if(a.length != b.length)
+  {
+    return false
+  }
+  var count = new Array(26)
+  for(var i = 0; i < 26; i++)
+  {
+    count[i] = 0
+  }
+  for(var i = 0; i < a.length; i++)
+  {
+    count[a[i] - 'a'] = count[a[i] - 'a'] + 1
+  }
+  for(var i = 0; i < b.length; i++)
+  {
+    count[b[i] - 'a'] = count[b[i] - 'a'] - 1
+  }
+  for(var i = 0; i < 26; i++)
+  {
+    if(count[i] != 0)
+    {
+      return false
+    }
+  }
+  return true
+}
+print isAnagram(first, second)
+</script>
+</main>
+
+<script src="js/grammar.js"></script> <!-- the parser, compiled from grammer.pegjs (npm run build:grammar) -->
+<script src="js/codelang.js"></script> <!-- C++ <-> Düğüm -->
+<script src="js/layout.js"></script>
+<script src="vendor/codemirror-5.25.2/codemirror.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/javascript/javascript.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/clike/clike.js"></script>
+<script src="vendor/codemirror-5.25.2/addon/edit/closetag.js"></script>
+<script src="js/addon/active-line.js"></script>
+<script src="js/addon/closebrackets.js"></script>
+<script src="js/editorSettings.js"></script>
+<script src="js/paper.js"></script>
+<script type="text/paperscript" src="js/linkedlist.js" canvas="myCanvas0"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/classroom.js"></script>
+<script src="js/exercise-compare.js"></script>
+<script src="js/exercise.js"></script>
+</body>
+</html>
