@@ -222,7 +222,9 @@ test('conditions: word operators, bare values and negation', () => {
 		'if(değil a)\n  x = 3\n' +
 		'if((a > 1) && !(b == 2))\n  x = 4\n'
 	)).filter(s => s.type === 'logical').map(s => s.text);
-	expect(conditions).toEqual(['a <= b && c >= d || e == f', 'p.next', '!isEmpty()', '!a', '(a > 1) && !(b == 2)']);
+	// == of two values that may be whole texts runs through __eq (the engine refuses two texts); the source is kept for the narration
+	expect(conditions).toEqual(['a <= b && c >= d || __eq(e, f)', 'p.next', '!isEmpty()', '!a', '(a > 1) && !(b == 2)']);
+	expect(parse('if(e equal f)\n  x = 1\n')[0].source).toBe('e equal f');
 });
 
 test('a statement on its own line still needs a comparison', () => {
@@ -378,4 +380,147 @@ test('a field can be the first operand of a sum, in a return or an assignment', 
 	expect(parser.parse('p.next = q.next\n')[0].type).toBe('object property left-right');
 	expect(parser.parse('function f(node)\n{\n  return node.left\n}\n')[0].body[0].text.trim()).toBe('node.left');
 	expect(parser.parse('x = p.data + 1\n')[0]).toMatchObject({ type: 'assignment', rhs: 'p.data + 1' });
+});
+
+test('texts: "..." and \'a\' literals and char(...) in expressions', () => {
+	expect(parse('var s = "kayak"\n')[0]).toMatchObject({ type: 'declaration', lhs: 's', rhs: '"kayak"' });
+	expect(parse('var k = ""\n')[0].rhs).toBe('""');
+	expect(parse("var d = s[i] - 'a'\n")[0].rhs).toBe('s[i] - __chr("a")');
+	expect(parse("if(s[i] != s[j])\n  print 1\n")[0].text).toContain('s[i] != s[j]');
+	expect(parse("if(c == 'a')\n  print 1\n")[0].text).toContain('c == __chr("a")');
+	expect(parse("var w = k + char('a' + i)\n")[0].rhs).toBe('k + __toChar(__code("a") + i)');
+	expect(parse("var w = char('a' + (i + 1)) + 'b'\n")[0].rhs).toBe('__toChar(__code("a") + (i + 1)) + __chr("b")');
+	expect(parse('function f(s)\n{\n  return isPalindrome("level")\n}\n')[0].body[0].text).toBe('isPalindrome("level")');
+	expect(parse("var r = 'b' < 'm'\n")[0].rhs).toBe('__chr("b") < __chr("m")');
+	// print keeps its parts: a string literal is its own part, the values between them are one expression each
+	const p = parse('print "x" + s\n')[0];
+	expect(p.list.map(i => [i.subtype, i.text])).toEqual([['string', 'x'], ['var', 's']]);
+	const q = parse('print "a = " + a + b + ", s = " + s + c\n')[0];
+	expect(q.list.map(i => [i.subtype, i.text])).toEqual([['string', 'a = '], ['var', 'a + b'], ['string', ', s = '], ['var', 's + c']]);
+	expect(parse("print s[0] + 'x'\n")[0].list.map(i => i.text)).toEqual(['s[0] + __chr("x")']);
+	for (const bad of ["var c = ''\n", "var c = 'ab'\n"])
+		expect(() => parser.parse(bad), bad).toThrow();
+});
+
+const PALINDROME = `function isPalindrome(s)
+{
+  var left = 0
+  var right = s.length - 1
+  while(left < right)
+  {
+    if(s[left] != s[right])
+      return false
+    left++
+    right--
+  }
+  return true
+}
+var r = isPalindrome("level")
+var c = r
+var w = "ab"
+var first = w[0]
+var k = ""
+for(var i = 0; i < 3; i++)
+  k = k + char('a' + i)
+var pos = w[1] - 'a'
+print k + first
+`;
+
+test('texts are shown as string and char in C++ and Java', () => {
+	const w = loadCodeLang();
+	const [cpp] = w.dsvCode.toCpp([PALINDROME]);
+	expect(cpp).toContain('bool isPalindrome(string s)');
+	expect(cpp).toContain('int right = s.length() - 1;');
+	expect(cpp).toContain('if(s[left] != s[right]) return false;'.replace(' return false;', '') );
+	expect(cpp).toContain('bool r = isPalindrome("level");');
+	expect(cpp).toContain('string w = "ab";');
+	expect(cpp).toContain('char first = w[0];');
+	expect(cpp).toContain('string k = "";');
+	expect(cpp).toContain("k = k + char('a' + i);");
+	expect(cpp).toContain("int pos = w[1] - 'a';");
+	expect(cpp).toContain('cout << k + first << endl;');
+	const [java] = w.dsvCode.toJava([PALINDROME]);
+	expect(java).toContain('static boolean isPalindrome(String s)');
+	expect(java).toContain('int right = s.length() - 1;');
+	expect(java).toContain('if(s.charAt(left) != s.charAt(right))');
+	expect(java).toContain('boolean r = isPalindrome("level");');
+	expect(java).toContain('String w = "ab";');
+	expect(java).toContain('char first = w.charAt(0);');
+	expect(java).toContain('String k = "";');
+	expect(java).toContain("k = k + (char)('a' + i);");
+	expect(java).toContain("int pos = w.charAt(1) - 'a';");
+	expect(java).toContain('System.out.println(k + first);');
+	expect(w.dsvCode.toTurkish([PALINDROME])[0]).toContain("k = k + char('a' + i)");
+});
+
+test('C++ and Java with strings and chars translate back to the same Düğüm values', async ({ page }) => {
+	const { openPage, runCode, valueOf } = require('./helpers');
+	const problems = await openPage(page, 'index.html');
+	const expected = [true, 'abc', 'a', 1];
+	const expr = '[r, String(k), String(first), pos]';
+	await runCode(page, PALINDROME);
+	expect(await valueOf(page, expr)).toEqual(expected);
+	for (const lang of ['cpp', 'java']) {
+		const back = await page.evaluate(([code, l]) => { const d = window.dsvCode; const src = l === 'cpp' ? d.toCpp([code])[0] : d.toJava([code])[0]; return (l === 'cpp' ? d.fromCpp : d.fromJava)(src); }, [PALINDROME, lang]);
+		await page.reload();
+		await page.waitForFunction(() => window.dsvReady === true);
+		await runCode(page, back);
+		expect(await valueOf(page, expr), lang + ':\n' + back).toEqual(expected);
+	}
+	expect(problems).toEqual([]);
+});
+
+test('hand-written C++ and Java with string, String, char, length(), charAt and (char) run as Düğüm', async ({ page }) => {
+	const { openPage, runCode, valueOf } = require('./helpers');
+	const problems = await openPage(page, 'index.html');
+	const CPP = `#include <string>
+using namespace std;
+bool same(std::string a, string b)
+{
+  return a.length() == b.length();
+}
+string w = "abc";
+string k;
+char c = w[2];
+int n = w.length();
+k = k + char('a' + 1);
+bool e = same(w, "xyz");
+`;
+	const JAVA = `static boolean same(String a, String b)
+{
+  return a.length() == b.length();
+}
+String w = "abc";
+String k = "";
+char c = w.charAt(2);
+int n = w.length();
+k = k + (char)('a' + 1);
+boolean e = same(w, "xyz");
+`;
+	for (const [lang, src] of [['cpp', CPP], ['java', JAVA]]) {
+		const back = await page.evaluate(([code, l]) => (l === 'cpp' ? window.dsvCode.fromCpp : window.dsvCode.fromJava)(code), [src, lang]);
+		await page.reload();
+		await page.waitForFunction(() => window.dsvReady === true);
+		await runCode(page, back);
+		expect(await valueOf(page, '[String(w), String(k), String(c), n, e]'), lang + ':\n' + back).toEqual(['abc', 'b', 'c', 3, true]);
+	}
+	expect(problems).toEqual([]);
+});
+
+test('a comparison of two names is a value in a declaration, an assignment and a return', () => {
+	expect(parse('var same = a == b\n')[0]).toMatchObject({ type: 'declaration', lhs: 'same', rhs: '__eq(a, b)' });
+	expect(parse('same = (a == b)\n')[0]).toMatchObject({ type: 'assignment', lhs: 'same', rhs: '(__eq(a, b))' });
+	expect(parse('var other = a != b\n')[0].rhs).toBe('!__eq(a, b)');
+	expect(parse('function f(a, b)\n{\n  return a == b\n}\n')[0].body[0].text).toBe('__eq(a, b)');
+});
+
+test('the Java view reads a letter of a String inside brackets with charAt', () => {
+	const w = loadCodeLang();
+	const html = fs.readFileSync(path.join(ROOT, 'anagram.html'), 'utf8');
+	const code = [...html.matchAll(/<textarea id="(\w+)" class="deneme">\n?([\s\S]*?)<\/textarea>/g)].map(m => m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+	const java = w.dsvCode.toJava(code).join('\n');
+	expect(java).toContain("count[a.charAt(i) - 'a'] = count[a.charAt(i) - 'a'] + 1;");
+	expect(java).not.toMatch(/\b[ab]\[/);
+	const [nested] = w.dsvCode.toJava(['var s = "ab"\nvar t = "ba"\nvar i = 0\nvar c = s[t[i] - \'a\']\n']);
+	expect(nested).toContain("char c = s.charAt(t.charAt(i) - 'a');");
 });

@@ -84,9 +84,17 @@ function evaluateCommand(){
 		return;
 	}
 
+	// a text and a letter as they are written: "kayak", 'a'
+	function written(v){
+		if(v && v.dsvText) return '"' + v.value + '"';
+		if(v && v.dsvChar) return "'" + v.ch + "'";
+		return null;
+	}
+
 	if(res.type == 'assignment')
 	{
 		var result = eval(res.lhs)
+		if(written(result) !== null){ document.getElementById("output").textContent = written(result); return; }
 		document.getElementById("output").textContent = JSON.stringify(typeof result == 'number' ? result : createSummary(result), null, 3);
 
 		//document.getElementById("output").textContent = JSON.stringify(result, null, 2);
@@ -114,6 +122,7 @@ function evaluateCommand(){
 	if(res.type == 'expression')
 	{
 		var evaluation = 'value' in res ? res.value : eval(res.text); // do not call a function twice
+		if(written(evaluation) !== null){ document.getElementById("output").textContent = written(evaluation); return; }
 
 		document.getElementById("output").textContent = JSON.stringify(typeof evaluation == 'object' ? createSummary(evaluation) : evaluation, null, 3);
 

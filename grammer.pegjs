@@ -15,6 +15,56 @@
     return 'new Node(' + n.data + (n.next ? ', ' + (typeof n.next === 'string' ? n.next : nodeText(n.next)) : '') + ')';
   }
 
+  // the JavaScript an expression is evaluated as: a letter 'a' becomes the engine's letter value __chr("a"),
+  // char(x) its conversion __toChar(x); "..." literals stay JavaScript strings (left alone, also inside them)
+  // Inside char(...) a letter is its code, as in C++ and Java: char('a' + i) is __toChar(__code("a") + i)
+  function jsText(code) {
+    var depth = 0, charDepths = [];
+    return code.split(/("(?:[^"\\\n]|\\.)*")/).map(function(part, i) {
+      if (i % 2) return part;
+      return part.replace(/\bchar\s*\(|'(\\.|[^'\\\n])'|[()]/g, function(m, ch) {
+        if (m === '(') { depth++; return m; }
+        if (m === ')') { if (charDepths[charDepths.length - 1] === depth) charDepths.pop(); depth--; return m; }
+        if (m.charAt(0) !== "'") { depth++; charDepths.push(depth); return '__toChar('; }
+        if (ch.length === 2) ch = ch.charAt(1);
+        return (charDepths.length ? '__code(' : '__chr(') + JSON.stringify(ch) + ')';
+      });
+    }).join('');
+  }
+
+  // print "a = " + a + b: a string literal is a part of its own, the values between them one expression each
+  // (a value part may have taken the literals after it, now that literals are expressions too)
+  function printParts(text) {
+    var parts = [], depth = 0, start = 0, inString = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (ch === '"' && text.charAt(i - 1) !== '\\') inString = !inString;
+      if (inString) continue;
+      if ('([{'.indexOf(ch) >= 0) depth++;
+      else if (')]}'.indexOf(ch) >= 0) depth--;
+      else if (ch === '+' && depth === 0) { parts.push(text.slice(start, i).trim()); start = i + 1; }
+    }
+    parts.push(text.slice(start).trim());
+    var out = [], values = [];
+    function flush() { if (values.length) out.push({ value: values.join(' + ') }); values = []; }
+    parts.forEach(function(part) {
+      var lit = /^"((?:[^"\\]|\\.)*)"$/.exec(part);
+      if (lit) { flush(); out.push({ literal: JSON.parse(part) }); }
+      else values.push(part);
+    });
+    flush();
+    return out;
+  }
+
+  // a name, a call, a "..." literal or a (...) may hold a whole text; null, numbers, letters, cells and fields cannot
+  function mayBeText(operand) {
+    operand = operand.trim();
+    if (/^(null|true|false|doğru|yanlış|boş|-?\d+(\.\d+)?)$/.test(operand)) return false;
+    if (/^__chr\(/.test(operand) || /\]$/.test(operand)) return false;
+    if (/^[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*(\.[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*)+$/.test(operand)) return false;
+    return true;
+  }
+
   // a statement may stand for several (var a = 1, b = 2): such lists are spread out
   function flat(list) {
     var out = [];
@@ -43,6 +93,7 @@ if_statement "if"
 	return {'type': 'logical', 
 			'mainType': 'if',
 		    'text': los.text,
+		    'source': los.source,
 			'truePart':lines1,
 			'falsePart': lines2,
 			'lineNumber': los.lineNumber,
@@ -64,6 +115,7 @@ while_statement
 	return {'type': 'logical', 
 		'mainType': 'while',
 		'text': los.text,
+		'source': los.source,
 		'statements': lines,
 		'lineNumber': los.lineNumber,
 		'start': los.start,
@@ -83,6 +135,7 @@ for_statement "for"
 	return {'type': 'logical',
 		'mainType': 'for',
 		'text': los ? los.text : 'true',
+		'source': los ? los.source : 'true',
 		'init': init,
 		'update': update,
 		'statements': lines,
@@ -222,17 +275,21 @@ init_declarator
 
 // ok = a == b, found = p != null && p.data > 3: a condition as a value (true / false)
 bool_expression
- = c:condition &{ return /(==|!=|<|>|&&|\|\||!|\bnot\b|\band\b|\bor\b|değil)/.test(c.text); } { return {type: 'expression', text: c.text}; }
+ = c:condition &{ return /(==|!=|<|>|&&|\|\||!|\bnot\b|\band\b|\bor\b|değil|__eq\()/.test(c.text); } { return {type: 'expression', text: c.text}; }
 
 // print "toplam: " + sum     (the parts after the first one must be joined with +)
 print_statement = _ "print" !idChar _ first:print_item rest:( _ '+' _ print_item)* _ comment? _ nl {
     var items = [first].concat(rest.map(function(r){ return r[3]; }));
     var line = location().start.line;
 
-    var list = items.map(function(item){
-      return item.type == 'Literal'
-          ? {'subtype': 'string', 'text': item.value, 'lineNumber': line}
-          : {'subtype': 'var', 'text': item.text, 'lineNumber': line};
+    var list = [];
+    items.forEach(function(item){
+      if(item.type == 'Literal')
+        list.push({'subtype': 'string', 'text': item.value, 'lineNumber': line});
+      else
+        printParts(item.text).forEach(function(part){
+          list.push(part.literal !== undefined ? {'subtype': 'string', 'text': part.literal, 'lineNumber': line} : {'subtype': 'var', 'text': part.value, 'lineNumber': line});
+        });
     });
 
     return {'type':'print', 'list': list, 'lineNumber': line}
@@ -327,7 +384,7 @@ free_item
 /////////////////////////////////////////////////////////////////   Mathematical Operations
 
 expression_statement = head:Term tail:(_ ("+" / "-") _ Term)* {  	    
-   	return {'type':'expression', '#evaluation': 0, 'text':text(), 'lineNumber': location().start.line, 'start':location().start.column, 'end':location().end.column-1}; // evaluate it, then return it    
+   	return {'type':'expression', '#evaluation': 0, 'text':jsText(text()), 'lineNumber': location().start.line, 'start':location().start.column, 'end':location().end.column-1}; // evaluate it, then return it    
 }
 
 Term
@@ -338,6 +395,8 @@ Factor
   / c:call_expression { return c; }
   / ia:index_access { return ia; }
   / op: object_poperty {return op.text;}
+  / s:StringLiteral { return text(); }       // "kayak": a text
+  / CharLiteral { return text(); }           // 'a': a letter
   / f:Float { return f.text;}
   / i:Integer { return i.text;}
   / n:name {return n.text}
@@ -364,7 +423,7 @@ logical_statement = _ f1:factor2 _ op:operator _ f2:factor2 log:(_ logical_opera
 // Precedence: || < && < ! < comparison. The text is the JavaScript that is evaluated.
 condition
  = _ c:or_condition {
-	return {'type':'logical', 'text': c, 'lineNumber': location().start.line, 'start': location().start.column-1, 'end': location().end.column-1};
+	return {'type':'logical', 'text': c, 'source': text().trim(), 'lineNumber': location().start.line, 'start': location().start.column-1, 'end': location().end.column-1};
  }
 
 or_condition
@@ -382,7 +441,12 @@ not_condition
  / comparison
 
 comparison
- = l:condition_operand _ op:operator _ r:condition_operand { return l + ' ' + op + ' ' + r; }
+ = l:condition_operand _ op:operator _ r:condition_operand {
+	// a == b of two values that may be whole texts goes through the engine, which refuses that (Java would need equals)
+	if ((op === '==' || op === '!=') && mayBeText(l) && mayBeText(r))
+		return (op === '!=' ? '!' : '') + '__eq(' + l + ', ' + r + ')';
+	return l + ' ' + op + ' ' + r;
+ }
  / condition_operand
 
 condition_operand
@@ -453,6 +517,9 @@ letter "letter"
 
 // a keyword must not be followed by a letter or a digit: "settle" is not "se" + "ttle"
 idChar = [a-zA-Z0-9_şğçöüıŞĞÇÖÜİ]
+
+CharLiteral "letter"
+  = "'" ("\\" . / [^'\\\n]) "'"
 
 StringLiteral "string"
   = '"' chars:DoubleStringCharacter* '"' {

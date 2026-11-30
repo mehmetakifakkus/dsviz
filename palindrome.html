@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palindrom: iki uçtan karşılaştırma | Bağlı Listeler</title>
+<script src="js/i18n.js"></script> <!-- settings, language and theme, before the page is drawn -->
+<link rel="stylesheet" href="vendor/codemirror-5.25.2/codemirror.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="lesson">
+<h1 data-lang="tr">Palindrom: iki uçtan karşılaştırma</h1>
+<h1 data-lang="en">Palindrome: comparing from both ends</h1>
+<h1 data-lang="de">Palindrom: von beiden Enden vergleichen</h1>
+<p class="lead" data-i18n="lessonLead">Blokları sırayla çalıştırın. Bir bloğu çalıştırdığınızda üstündeki bloklar da kendiliğinden yeniden çalışır ve çizim temiz başlar. Animasyonu sağdaki düğmelerle adım adım ileri ve geri oynatabilirsiniz.</p>
+
+<p data-lang="tr">Palindrom, baştan ve sondan okununca aynı olan kelimedir: <code>"level"</code>, <code>"kayak"</code>, <code>"radar"</code>. Kontrol için iki imleç kullanırız: <code>left</code> ilk harften, <code>right</code> son harften başlar. Gösterdikleri harfler eşitse ikisi de ortaya doğru bir adım atar; ilk farklı çiftte kelimenin palindrom olmadığını biliriz. İmleçler buluşunca her çift eşit çıkmıştır.</p>
+<p data-lang="en">A palindrome is a word that reads the same from the front and from the back: <code>"level"</code>, <code>"kayak"</code>, <code>"radar"</code>. We check it with two pointers: <code>left</code> starts at the first letter, <code>right</code> at the last. If the letters they point at are equal, both take a step towards the middle; at the first pair that differs we know the word is not a palindrome. When the pointers meet, every pair was equal.</p>
+<p data-lang="de">Ein Palindrom ist ein Wort, das von vorne und von hinten gleich gelesen wird: <code>"level"</code>, <code>"kayak"</code>, <code>"radar"</code>. Wir prüfen es mit zwei Zeigern: <code>left</code> beginnt beim ersten Buchstaben, <code>right</code> beim letzten. Sind die Buchstaben, auf die sie zeigen, gleich, gehen beide einen Schritt zur Mitte; beim ersten ungleichen Paar wissen wir, dass das Wort kein Palindrom ist. Treffen sich die Zeiger, war jedes Paar gleich.</p>
+
+<p data-lang="tr">Bir metin <code>"..."</code> ile yazılır ve değiştirilemez. <code>s[i]</code> i'nci harfi okur (0'dan sayarak), <code>s.length</code> harf sayısını verir. Çizimde <code>s</code> harf kutularından bir satırdır; <code>left</code> ve <code>right</code> oklarla gösterilir, karşılaştırılan iki harf çerçevelenir.</p>
+<p data-lang="en">A text is written in <code>"..."</code> and cannot be changed. <code>s[i]</code> reads the i-th letter (counting from 0), <code>s.length</code> is the number of letters. In the drawing <code>s</code> is a row of letter boxes; <code>left</code> and <code>right</code> are arrows, the two letters being compared are framed.</p>
+<p data-lang="de">Ein Text wird in <code>"..."</code> geschrieben und kann nicht geändert werden. <code>s[i]</code> liest den i-ten Buchstaben (ab 0 gezählt), <code>s.length</code> ist die Anzahl der Buchstaben. In der Zeichnung ist <code>s</code> eine Reihe von Buchstabenkästchen; <code>left</code> und <code>right</code> sind Pfeile, die beiden verglichenen Buchstaben sind umrahmt.</p>
+
+<textarea id="text1" class="deneme">
+function isPalindrome(s)
+{
+  var left = 0                // ilk harf
+  var right = s.length - 1    // son harf
+  while(left &lt; right)
+  {
+    if(s[left] != s[right])   // iki harf farklı: palindrom değil
+      return false
+    left++
+    right--
+  }
+  return true                 // imleçler buluştu: her çift eşitti
+}
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="en">
+function isPalindrome(s)
+{
+  var left = 0                // the first letter
+  var right = s.length - 1    // the last letter
+  while(left < right)
+  {
+    if(s[left] != s[right])   // two letters differ: not a palindrome
+      return false
+    left++
+    right--
+  }
+  return true                 // the pointers met: every pair was equal
+}
+</script>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="de">
+function isPalindrome(s)
+{
+  var left = 0                // der erste Buchstabe
+  var right = s.length - 1    // der letzte Buchstabe
+  while(left < right)
+  {
+    if(s[left] != s[right])   // zwei Buchstaben unterscheiden sich: kein Palindrom
+      return false
+    left++
+    right--
+  }
+  return true                 // die Zeiger haben sich getroffen: jedes Paar war gleich
+}
+</script>
+
+<p data-lang="tr">Üç kelimeyi deneyelim. Her harf çifti bir kez karşılaştırılır: <em>n</em> harfli bir kelime için en çok <em>n</em>/2 karşılaştırma, yani O(<em>n</em>).</p>
+<p data-lang="en">Let us try three words. Every pair of letters is compared once: for a word of <em>n</em> letters at most <em>n</em>/2 comparisons, that is O(<em>n</em>).</p>
+<p data-lang="de">Probieren wir drei Wörter. Jedes Buchstabenpaar wird einmal verglichen: für ein Wort mit <em>n</em> Buchstaben höchstens <em>n</em>/2 Vergleiche, also O(<em>n</em>).</p>
+
+<textarea id="text2" class="deneme">
+var a = isPalindrome("level")
+var b = isPalindrome("kayak")
+var c = isPalindrome("hello")
+print a
+print b
+print c
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="en">
+var a = isPalindrome("level")
+var b = isPalindrome("kayak")
+var c = isPalindrome("hello")
+print a
+print b
+print c
+</script>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="de">
+var a = isPalindrome("level")
+var b = isPalindrome("kayak")
+var c = isPalindrome("hello")
+print a
+print b
+print c
+</script>
+</main>
+
+<script src="js/grammar.js"></script> <!-- the parser, compiled from grammer.pegjs (npm run build:grammar) -->
+<script src="js/codelang.js"></script> <!-- C++ <-> Düğüm -->
+<script src="js/layout.js"></script>
+<script src="vendor/codemirror-5.25.2/codemirror.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/javascript/javascript.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/clike/clike.js"></script>
+<script src="vendor/codemirror-5.25.2/addon/edit/closetag.js"></script>
+<script src="js/addon/active-line.js"></script>
+<script src="js/addon/closebrackets.js"></script>
+<script src="js/editorSettings.js"></script>
+<script src="js/paper.js"></script>
+<script type="text/paperscript" src="js/linkedlist.js" canvas="myCanvas0"></script>
+</body>
+</html>

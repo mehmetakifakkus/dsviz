@@ -97,6 +97,10 @@
 		{ group: {tr: 'Hash tablosu', en: 'Hash table', de: 'Hashtabelle'}, items: [
 			['hashTable.html', {tr: 'Zincirlemeli hash tablosu', en: 'Hash table with chaining', de: 'Hashtabelle mit Verkettung'}]
 		]},
+		{ group: {tr: 'Metinler ve Trie', en: 'Strings and tries', de: 'Zeichenketten und Tries'}, items: [
+			['palindrome.html', {tr: 'Palindrom: iki uçtan karşılaştırma', en: 'Palindrome: comparing from both ends', de: 'Palindrom: von beiden Enden vergleichen'}],
+			['anagram.html', {tr: 'Anagram: harf sayaçları', en: 'Anagram: letter counters', de: 'Anagramm: Buchstabenzähler'}]
+		]},
 		{ group: {tr: 'Graflar', en: 'Graphs', de: 'Graphen'}, items: [
 			['graph.html', {tr: 'Komşuluk listesi, BFS ve DFS', en: 'Adjacency lists, BFS and DFS', de: 'Adjazenzlisten, BFS und DFS'}],
 			['dijkstra.html', {tr: 'Dijkstra: ağırlıklı kenarlar ve en kısa yol', en: 'Dijkstra: weighted edges and shortest paths', de: 'Dijkstra: gewichtete Kanten und kürzeste Wege'}],
@@ -123,7 +127,9 @@
 			['exTreeSum.html', {tr: 'Ağaçtaki değerlerin toplamı', en: 'The sum of the values in a tree', de: 'Die Summe der Werte eines Baums'}],
 			['exStack.html', {tr: 'Bağlı listeyle yığın', en: 'A stack with a linked list', de: 'Ein Stapel mit einer verketteten Liste'}],
 			['exIsSorted.html', {tr: 'Liste sıralı mı?', en: 'Is the list sorted?', de: 'Ist die Liste sortiert?'}],
-			['exHasCycle.html', {tr: 'Listede döngü var mı?', en: 'Does the list have a cycle?', de: 'Hat die Liste einen Zyklus?'}]
+			['exHasCycle.html', {tr: 'Listede döngü var mı?', en: 'Does the list have a cycle?', de: 'Hat die Liste einen Zyklus?'}],
+			['exPalindrome.html', {tr: 'Palindrom mu?', en: 'Is it a palindrome?', de: 'Ist es ein Palindrom?'}],
+			['exAnagram.html', {tr: 'Anagram mı?', en: 'Is it an anagram?', de: 'Ist es ein Anagramm?'}]
 		]}
 	];
 

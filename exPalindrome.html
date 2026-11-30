@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alıştırma: palindrom mu? | Bağlı Listeler</title>
+<script src="js/i18n.js"></script> <!-- settings, language and theme, before the page is drawn -->
+<link rel="stylesheet" href="vendor/codemirror-5.25.2/codemirror.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="lesson">
+<h1 data-lang="tr">Alıştırma: palindrom mu?</h1>
+<h1 data-lang="en">Exercise: is it a palindrome?</h1>
+<h1 data-lang="de">Übung: ist es ein Palindrom?</h1>
+
+<p data-lang="tr"><strong>Görev.</strong> <code>isPalindrome(s)</code> fonksiyonunu yaz: <code>s</code> metni baştan ve sondan aynı okunuyorsa <code>true</code>, okunmuyorsa <code>false</code> döndürsün. Boş metin ve tek harf palindromdur. Çalıştır ile denemeni izle, Kontrol et ile cevabını sına.</p>
+<p data-lang="en"><strong>Task.</strong> Write the function <code>isPalindrome(s)</code>: it returns <code>true</code> if the text <code>s</code> reads the same from the front and from the back, <code>false</code> otherwise. The empty text and a single letter are palindromes. Use Run to watch your attempt and Check to test your answer.</p>
+<p data-lang="de"><strong>Aufgabe.</strong> Schreibe die Funktion <code>isPalindrome(s)</code>: sie gibt <code>true</code> zurück, wenn der Text <code>s</code> von vorne und von hinten gleich gelesen wird, sonst <code>false</code>. Der leere Text und ein einzelner Buchstabe sind Palindrome. Mit Ausführen siehst du deinen Versuch, mit Prüfen testest du deine Antwort.</p>
+
+<textarea id="text1" class="deneme">
+var word = "level"          // örnek kelime
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="en">
+var word = "level"          // a sample word
+</script>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="de">
+var word = "level"          // ein Beispielwort
+</script>
+
+<textarea id="text2" class="deneme">
+function isPalindrome(s)
+{
+  // buraya yaz
+  return false
+}
+print isPalindrome(word)     // deneme çağrısı
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="en">
+function isPalindrome(s)
+{
+  // write here
+  return false
+}
+print isPalindrome(word)     // a trial call
+</script>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="de">
+function isPalindrome(s)
+{
+  // hier schreiben
+  return false
+}
+print isPalindrome(word)     // ein Probeaufruf
+</script>
+
+<ol class="ex-hints" data-lang="tr"><li>İki imleç kullan: biri ilk harften (<code>0</code>), biri son harften (<code>s.length - 1</code>) başlasın.</li><li>İmleçler buluşana kadar gösterdikleri harfleri karşılaştır; farklı bir çift görünce <code>false</code> döndür.</li><li>Her eşit çiftten sonra soldakini bir sağa, sağdakini bir sola kaydır; döngü bitince <code>true</code> döndür.</li></ol>
+<ol class="ex-hints" data-lang="en"><li>Use two pointers: one starts at the first letter (<code>0</code>), one at the last (<code>s.length - 1</code>).</li><li>Until the pointers meet, compare the letters they point at; at a pair that differs return <code>false</code>.</li><li>After each equal pair move the left one right and the right one left; when the loop ends return <code>true</code>.</li></ol>
+<ol class="ex-hints" data-lang="de"><li>Benutze zwei Zeiger: einer beginnt beim ersten Buchstaben (<code>0</code>), einer beim letzten (<code>s.length - 1</code>).</li><li>Bis sich die Zeiger treffen, vergleiche die Buchstaben, auf die sie zeigen; bei einem ungleichen Paar gib <code>false</code> zurück.</li><li>Nach jedem gleichen Paar geht der linke nach rechts und der rechte nach links; endet die Schleife, gib <code>true</code> zurück.</li></ol>
+
+<script type="application/json" id="exercise">
+{
+ "block": 2,
+ "test": "",
+ "expect": [
+  [
+   "isPalindrome(\"level\")",
+   true,
+   "\"level\"",
+   "\"level\"",
+   "\"level\""
+  ],
+  [
+   "isPalindrome(\"abba\")",
+   true,
+   "\"abba\": gerade uzunluk",
+   "\"abba\": an even length",
+   "\"abba\": gerade Länge"
+  ],
+  [
+   "isPalindrome(\"abca\")",
+   false,
+   "\"abca\": yalnızca dış harfler eşit",
+   "\"abca\": only the outer letters are equal",
+   "\"abca\": nur die äußeren Buchstaben sind gleich"
+  ],
+  [
+   "isPalindrome(\"a\")",
+   true,
+   "Tek harf",
+   "A single letter",
+   "Ein einzelner Buchstabe"
+  ],
+  [
+   "isPalindrome(\"\")",
+   true,
+   "Boş metin",
+   "The empty text",
+   "Der leere Text"
+  ],
+  [
+   "isPalindrome(\"hello\")",
+   false,
+   "\"hello\"",
+   "\"hello\"",
+   "\"hello\""
+  ]
+ ]
+}
+</script>
+<script type="text/plain" id="ex-solution">
+function isPalindrome(s)
+{
+  var left = 0
+  var right = s.length - 1
+  while(left < right)
+  {
+    if(s[left] != s[right])
+    {
+      return false
+    }
+    left++
+    right--
+  }
+  return true
+}
+print isPalindrome(word)
+</script>
+</main>
+
+<script src="js/grammar.js"></script> <!-- the parser, compiled from grammer.pegjs (npm run build:grammar) -->
+<script src="js/codelang.js"></script> <!-- C++ <-> Düğüm -->
+<script src="js/layout.js"></script>
+<script src="vendor/codemirror-5.25.2/codemirror.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/javascript/javascript.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/clike/clike.js"></script>
+<script src="vendor/codemirror-5.25.2/addon/edit/closetag.js"></script>
+<script src="js/addon/active-line.js"></script>
+<script src="js/addon/closebrackets.js"></script>
+<script src="js/editorSettings.js"></script>
+<script src="js/paper.js"></script>
+<script type="text/paperscript" src="js/linkedlist.js" canvas="myCanvas0"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/classroom.js"></script>
+<script src="js/exercise-compare.js"></script>
+<script src="js/exercise.js"></script>
+</body>
+</html>

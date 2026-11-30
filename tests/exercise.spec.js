@@ -13,9 +13,9 @@ const progress = page => page.evaluate(() => JSON.parse(localStorage.getItem('ds
 const check = page => page.locator('.ex-check').click();
 const planLink = (plan, file, i) => '/' + file + '#plan=' + Buffer.from(JSON.stringify(plan)).toString('base64url') + '&i=' + i;
 
-test('there are sixteen exercises and the menu lists them', () => {
-	expect(FILES).toEqual(['exAppend.html', 'exArrayMax.html', 'exBinarySearch.html', 'exBubbleSort.html', 'exDedupe.html', 'exGridPaths.html', 'exHasCycle.html', 'exIsSorted.html',
-		'exLength.html', 'exMiddle.html', 'exPascal.html', 'exReverse.html', 'exRowSum.html', 'exStack.html', 'exTreeHeight.html', 'exTreeSum.html']);
+test('there are eighteen exercises and the menu lists them', () => {
+	expect(FILES).toEqual(['exAnagram.html', 'exAppend.html', 'exArrayMax.html', 'exBinarySearch.html', 'exBubbleSort.html', 'exDedupe.html', 'exGridPaths.html', 'exHasCycle.html', 'exIsSorted.html',
+		'exLength.html', 'exMiddle.html', 'exPalindrome.html', 'exPascal.html', 'exReverse.html', 'exRowSum.html', 'exStack.html', 'exTreeHeight.html', 'exTreeSum.html']);
 });
 
 for (const file of FILES) {
@@ -496,4 +496,36 @@ test.describe('mistakes: review fixes', () => {
 		expect(box.scroll).toBeLessThanOrEqual(box.client + 1);               // the text fits its box
 		expect(problems).toEqual([]);
 	});
+});
+
+test('texts: a palindrome check of only the outer letters and an anagram check of only which letters occur are caught', async ({ page }) => {
+	let problems = await openPage(page, 'exPalindrome.html');
+	await setStudent(page, 'function isPalindrome(s)\n{\n  if(s.length == 0)\n    return true\n  return s[0] == s[s.length - 1]\n}\n');
+	await check(page);
+	await expect(page.locator('.ex-result.bad')).toBeVisible();
+	await expect(page.locator('.ex-result')).toContainText('"abca"');
+	expect(problems).toEqual([]);
+
+	problems = await openPage(page, 'exAnagram.html');
+	await setStudent(page, "function isAnagram(a, b)\n{\n  if(a.length != b.length)\n    return false\n  var seen = new Array(26)\n  for(var i = 0; i < 26; i++)\n    seen[i] = 0\n  for(var i = 0; i < b.length; i++)\n    seen[b[i] - 'a'] = 1\n  for(var i = 0; i < a.length; i++)\n  {\n    if(seen[a[i] - 'a'] == 0)\n      return false\n  }\n  return true\n}\n");
+	await check(page);
+	await expect(page.locator('.ex-result.bad')).toBeVisible();
+	await expect(page.locator('.ex-result')).toContainText('"aab"');
+	expect(problems).toEqual([]);
+});
+
+test("texts: after a check the page's own run still draws the text strips", async ({ page }) => {
+	const problems = await openPage(page, 'exPalindrome.html');
+	await setStudent(page, solutionOf('exPalindrome.html'));
+	await check(page);
+	await expect(page.locator('.ex-result.ok')).toBeVisible();
+	await page.locator('button.dsv-run').nth(1).click();
+	await skipToEnd(page);
+	let seen = false;
+	while (!seen && await page.locator('.dsv-player button[title="Geri adım"]').isEnabled()) {
+		await page.locator('.dsv-player button[title="Geri adım"]').click();
+		seen = (await page.evaluate(() => window.dsvState().texts)).length > 0;
+	}
+	expect(seen).toBe(true);
+	expect(problems).toEqual([]);
 });

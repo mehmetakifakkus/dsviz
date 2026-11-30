@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anagram: harf sayaçları | Bağlı Listeler</title>
+<script src="js/i18n.js"></script> <!-- settings, language and theme, before the page is drawn -->
+<link rel="stylesheet" href="vendor/codemirror-5.25.2/codemirror.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="lesson">
+<h1 data-lang="tr">Anagram: harf sayaçları</h1>
+<h1 data-lang="en">Anagram: letter counters</h1>
+<h1 data-lang="de">Anagramm: Buchstabenzähler</h1>
+<p class="lead" data-i18n="lessonLead">Blokları sırayla çalıştırın. Bir bloğu çalıştırdığınızda üstündeki bloklar da kendiliğinden yeniden çalışır ve çizim temiz başlar. Animasyonu sağdaki düğmelerle adım adım ileri ve geri oynatabilirsiniz.</p>
+
+<p data-lang="tr">İki kelime aynı harfleri aynı sayıda kullanıyorsa birbirinin anagramıdır: <code>"listen"</code> ve <code>"silent"</code>, <code>"earth"</code> ve <code>"heart"</code>. Harfleri sıralayıp karşılaştırmak bir yoldur; daha hızlısı her harf için bir sayaç tutmaktır.</p>
+<p data-lang="en">Two words are anagrams of each other when they use the same letters the same number of times: <code>"listen"</code> and <code>"silent"</code>, <code>"earth"</code> and <code>"heart"</code>. Sorting the letters and comparing them is one way; faster is to keep a counter for each letter.</p>
+<p data-lang="de">Zwei Wörter sind Anagramme voneinander, wenn sie dieselben Buchstaben gleich oft verwenden: <code>"listen"</code> und <code>"silent"</code>, <code>"earth"</code> und <code>"heart"</code>. Die Buchstaben zu sortieren und zu vergleichen ist ein Weg; schneller ist ein Zähler für jeden Buchstaben.</p>
+
+<p data-lang="tr"><code>count</code> 26 hücreli bir dizidir, her hücre bir harfin sayacıdır. Bir harfin hücresini <code>c - 'a'</code> bulur: harfin alfabedeki yeri, <code>'a'</code> için 0, <code>'b'</code> için 1, … <code>'z'</code> için 25. Harf sabiti tek tırnakla yazılır. Birinci kelimenin her harfi kendi sayacını 1 artırır, ikincininki 1 azaltır; sonunda bütün sayaçlar 0 ise iki kelime anagramdır. Çizimde sayaç hücrelerinin altında harfler yazar.</p>
+<p data-lang="en"><code>count</code> is an array of 26 cells, each cell the counter of one letter. <code>c - 'a'</code> finds the cell of a letter: its place in the alphabet, 0 for <code>'a'</code>, 1 for <code>'b'</code>, … 25 for <code>'z'</code>. A letter is written in single quotes. Each letter of the first word adds 1 to its counter, each letter of the second subtracts 1; if in the end all counters are 0, the two words are anagrams. In the drawing the letters stand under the counter cells.</p>
+<p data-lang="de"><code>count</code> ist ein Array mit 26 Zellen, jede Zelle der Zähler eines Buchstabens. <code>c - 'a'</code> findet die Zelle eines Buchstabens: seine Stelle im Alphabet, 0 für <code>'a'</code>, 1 für <code>'b'</code>, … 25 für <code>'z'</code>. Ein Buchstabe steht in einfachen Anführungszeichen. Jeder Buchstabe des ersten Wortes erhöht seinen Zähler um 1, jeder des zweiten verringert ihn um 1; sind am Ende alle Zähler 0, sind die beiden Wörter Anagramme. In der Zeichnung stehen die Buchstaben unter den Zählerzellen.</p>
+
+<textarea id="text1" class="deneme">
+function isAnagram(a, b)
+{
+  if(a.length != b.length)      // uzunluk farklı: olamaz
+    return false
+  var count = new Array(26)     // a–z için birer sayaç
+  for(var i = 0; i &lt; 26; i++)
+    count[i] = 0
+  for(var i = 0; i &lt; a.length; i++)
+    count[a[i] - 'a'] = count[a[i] - 'a'] + 1   // a'nın harfi: +1
+  for(var i = 0; i &lt; b.length; i++)
+    count[b[i] - 'a'] = count[b[i] - 'a'] - 1   // b'nin harfi: -1
+  for(var i = 0; i &lt; 26; i++)
+  {
+    if(count[i] != 0)           // artan bir harf var: anagram değil
+      return false
+  }
+  return true
+}
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="en">
+function isAnagram(a, b)
+{
+  if(a.length != b.length)      // different lengths: cannot be
+    return false
+  var count = new Array(26)     // one counter for each letter a–z
+  for(var i = 0; i < 26; i++)
+    count[i] = 0
+  for(var i = 0; i < a.length; i++)
+    count[a[i] - 'a'] = count[a[i] - 'a'] + 1   // a letter of a: +1
+  for(var i = 0; i < b.length; i++)
+    count[b[i] - 'a'] = count[b[i] - 'a'] - 1   // a letter of b: -1
+  for(var i = 0; i < 26; i++)
+  {
+    if(count[i] != 0)           // a letter is left over: not an anagram
+      return false
+  }
+  return true
+}
+</script>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="de">
+function isAnagram(a, b)
+{
+  if(a.length != b.length)      // verschiedene Längen: unmöglich
+    return false
+  var count = new Array(26)     // ein Zähler für jeden Buchstaben a–z
+  for(var i = 0; i < 26; i++)
+    count[i] = 0
+  for(var i = 0; i < a.length; i++)
+    count[a[i] - 'a'] = count[a[i] - 'a'] + 1   // ein Buchstabe von a: +1
+  for(var i = 0; i < b.length; i++)
+    count[b[i] - 'a'] = count[b[i] - 'a'] - 1   // ein Buchstabe von b: -1
+  for(var i = 0; i < 26; i++)
+  {
+    if(count[i] != 0)           // ein Buchstabe bleibt übrig: kein Anagramm
+      return false
+  }
+  return true
+}
+</script>
+
+<p data-lang="tr">Üç çifti deneyelim. Her harfe bir kez bakılır: iki kelimenin uzunluğu <em>n</em> ise O(<em>n</em>) adım (artı 26 sayacın kontrolü). Bu yöntem yalnızca küçük harfler <code>a</code>–<code>z</code> için çalışır; <code>ç</code> gibi bir harfin yeri 0–25 arasında değildir.</p>
+<p data-lang="en">Let us try three pairs. Every letter is looked at once: if the words have <em>n</em> letters, O(<em>n</em>) steps (plus checking the 26 counters). This method works only for the lowercase letters <code>a</code>–<code>z</code>; a letter like <code>ç</code> has no place from 0 to 25.</p>
+<p data-lang="de">Probieren wir drei Paare. Jeder Buchstabe wird einmal angesehen: haben die Wörter <em>n</em> Buchstaben, O(<em>n</em>) Schritte (plus die Prüfung der 26 Zähler). Das Verfahren funktioniert nur für die Kleinbuchstaben <code>a</code>–<code>z</code>; ein Buchstabe wie <code>ç</code> hat keinen Platz von 0 bis 25.</p>
+
+<textarea id="text2" class="deneme">
+var x = isAnagram("listen", "silent")
+var y = isAnagram("earth", "heart")
+var z = isAnagram("hello", "world")
+print x
+print y
+print z
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="en">
+var x = isAnagram("listen", "silent")
+var y = isAnagram("earth", "heart")
+var z = isAnagram("hello", "world")
+print x
+print y
+print z
+</script>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="de">
+var x = isAnagram("listen", "silent")
+var y = isAnagram("earth", "heart")
+var z = isAnagram("hello", "world")
+print x
+print y
+print z
+</script>
+</main>
+
+<script src="js/grammar.js"></script> <!-- the parser, compiled from grammer.pegjs (npm run build:grammar) -->
+<script src="js/codelang.js"></script> <!-- C++ <-> Düğüm -->
+<script src="js/layout.js"></script>
+<script src="vendor/codemirror-5.25.2/codemirror.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/javascript/javascript.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/clike/clike.js"></script>
+<script src="vendor/codemirror-5.25.2/addon/edit/closetag.js"></script>
+<script src="js/addon/active-line.js"></script>
+<script src="js/addon/closebrackets.js"></script>
+<script src="js/editorSettings.js"></script>
+<script src="js/paper.js"></script>
+<script type="text/paperscript" src="js/linkedlist.js" canvas="myCanvas0"></script>
+</body>
+</html>

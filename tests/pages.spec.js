@@ -42,7 +42,7 @@ const EXPECTED = {
 	'mergeSort.html': ['walk(x)', '1>2>3>4>5>6'],
 	'binarySearchTree.html': ['[p.data, m.data, output()]', [6, 1, '6,1']],
 	'treeTraversal.html': ['[h, output()]', [4, '4']],
-	'language.html': ['[a, b, v, sum, n, m, r, first, t.length]', [8, 18, 8, 29, 3, 3, 9, 1, 3]],
+	'language.html': ['[a, b, v, sum, n, m, r, first, t.length, same, place, String(after)]', [8, 18, 8, 29, 3, 3, 9, 1, 3, true, 10, 'l']],
 	'treeDelete.html': ['[root.data, root.left.data, root.left.left.data, root.left.right.data, root.right.data, root.right.left]', [8, 6, 1, 7, 14, null]],
 	'avlTree.html': ['[root.data, root.height, root.right.right.data, root.right.right.left.data, root.right.right.right.data]', [4, 4, 15, 7, 16]],
 	'hashTable.html': ['[table.map(b => walk(b)), big.map(b => walk(b))]', [['', '', '', '', ''], ['', '', '12>22', '3', '', '15', '', '17', '8', '']]],
@@ -69,6 +69,8 @@ const EXPECTED = {
 	'matrisGezme.html': ['[Array.from(rowSum), Array.from(colSum), trace]', [[10, 26, 42], [15, 18, 21, 24], 18]],
 	'pascal.html': ['[Array.from(p[5]), total, output()]', [[1, 5, 10, 10, 5, 1], 32, '32']],
 	'gridPaths.html': ['[dp[2][3], output()]', [10, '10']],
+	'palindrome.html': ['[a, b, c, output()]', [true, true, false, 'true,true,false']],
+	'anagram.html': ['[x, y, z, output()]', [true, true, false, 'true,true,false']],
 	'lcs.html': ['[dp[5][4], output()]', [3, '3']],
 	'knapsack.html': ['[dp[4][7], output()]', [9, '9']],
 	'nQueens.html': ['Array.from(board).map(r => Array.from(r).indexOf(1))', [1, 3, 0, 2]]
