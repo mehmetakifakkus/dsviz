@@ -3,7 +3,7 @@
 const { test } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { expect, openPage, skipToEnd } = require('./helpers');
+const { expect, openPage, skipToEnd, runBlock, runCode, valueOf, outputText } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..');
 const FILES = fs.readdirSync(ROOT).filter(f => /^ex[A-Z].*\.html$/.test(f)).sort();
@@ -542,4 +542,128 @@ test('trie search: a search that forgets isEnd is caught, and a check leaves the
 	await expect(page.locator('.ex-result')).toContainText('"ca"');
 	expect((await page.evaluate(() => window.dsvState())).trie).toEqual(before);
 	expect(problems).toEqual([]);
+});
+
+test.describe('counterexamples: inputs', () => {
+	const inputs = (page, spec) => page.evaluate(s => window.dsvCases.inputs(s).map(c => ({ size: c.size, data: Object.fromEntries(Object.entries(c.args).map(([k, a]) => [k, a.data])) })), spec);
+	const datas = async (page, spec, key) => (await inputs(page, spec)).map(c => c.data[key]);
+
+	test('texts: shorter first, then by letters; two texts by total size', async ({ page }) => {
+		await openPage(page, 'exPalindrome.html');
+		expect(await datas(page, { inputs: { s: { type: 'text', letters: 'ab', max: 2 } } }, 's')).toEqual(['', 'a', 'b', 'aa', 'ab', 'ba', 'bb']);
+		const pairs = await inputs(page, { inputs: { a: { type: 'text', letters: 'ab', max: 1 }, b: { type: 'text', letters: 'ab', max: 1 } } });
+		expect(pairs.length).toBe(9);
+		expect(pairs.map(c => c.size)).toEqual([0, 1, 1, 1, 1, 2, 2, 2, 2]);
+		expect(pairs.slice(0, 4).map(c => [c.data.a, c.data.b])).toEqual([['', ''], ['', 'a'], ['', 'b'], ['a', '']]);
+		expect(await datas(page, { inputs: { s: { type: 'text', letters: 'ab', max: 2, min: 1 } } }, 's')).toEqual(['a', 'b', 'aa', 'ab', 'ba', 'bb']);
+	});
+
+	test('lists: sorted, cycle, counting', async ({ page }) => {
+		await openPage(page, 'exPalindrome.html');
+		const vals = async spec => (await datas(page, { inputs: { l: spec } }, 'l')).map(d => d.values);
+		expect(await vals({ type: 'list', values: [1, 2], max: 2 })).toEqual([[], [1], [2], [1, 1], [1, 2], [2, 1], [2, 2]]);
+		expect(await vals({ type: 'list', values: [1, 2], max: 2, sorted: true })).toEqual([[], [1], [2], [1, 1], [1, 2], [2, 2]]);
+		const cyc = await datas(page, { inputs: { l: { type: 'list', values: [1], max: 2, cycle: true } } }, 'l');
+		expect(cyc).toEqual([
+			{ values: [], cycleTo: null },
+			{ values: [1], cycleTo: null }, { values: [1], cycleTo: 0 },
+			{ values: [1, 1], cycleTo: null }, { values: [1, 1], cycleTo: 0 }, { values: [1, 1], cycleTo: 1 }
+		]);
+		expect(await vals({ type: 'list', values: [], counting: true, max: 3, min: 1 })).toEqual([[1], [1, 2], [1, 2, 3]]);
+	});
+
+	test('trees, ops, caps and other kinds', async ({ page }) => {
+		await openPage(page, 'exPalindrome.html');
+		expect(await datas(page, { inputs: { t: { type: 'tree', max: 2 } } }, 't')).toEqual([
+			null, { v: 1, l: null, r: null }, { v: 1, l: { v: 2, l: null, r: null }, r: null }, { v: 1, l: null, r: { v: 2, l: null, r: null } }
+		]);
+		expect(await datas(page, { inputs: { o: { type: 'ops', max: 2, values: [1] } } }, 'o')).toEqual([
+			[], [['push', 1]], [['push', 1], ['push', 1]], [['push', 1], ['pop']]
+		]);
+		const big = await inputs(page, { inputs: { l: { type: 'list', values: [1, 2, 3, 4, 5, 6, 7, 8, 9], max: 12 }, t: { type: 'text', letters: 'abcdefgh', max: 12 } } });
+		expect(big.length).toBe(2000);
+		expect(big[0].size).toBe(0);
+		expect(await datas(page, { inputs: { n: { type: 'number', values: [3, 5] } } }, 'n')).toEqual([3, 5]);
+		expect(await datas(page, { inputs: { w: { type: 'trie', words: ['ab', 'b'], max: 2 } } }, 'w')).toEqual([[], ['b'], ['ab'], ['ab', 'b']]);
+		expect(await datas(page, { inputs: { g: { type: 'given', as: 'text', items: ['xy', 'z'] } } }, 'g')).toEqual(['z', 'xy']);
+		expect(await datas(page, { inputs: { m: { type: 'matrix', name: 'g', fills: [[[1, 0], [0, 1]]] } } }, 'm')).toEqual([[[1, 0], [0, 1]]]);
+		expect(await datas(page, { inputs: { a: { type: 'array', name: 'a', n: 'n', values: [1, 2], max: 2, min: 1, sorted: true } } }, 'a')).toEqual([[1], [2], [1, 1], [1, 2], [2, 2]]);
+	});
+
+	test('show, code and build', async ({ page }) => {
+		await openPage(page, 'exPalindrome.html');
+		const r = await page.evaluate(() => {
+			const one = (spec, f) => window.dsvCases.inputs({ inputs: { x: spec } }).map(c => f(c.args.x));
+			const lists = window.dsvCases.inputs({ inputs: { x: { type: 'list', values: [1, 2], max: 2, cycle: true } } }).map(c => c.args.x);
+			const l12 = lists.find(a => a.data.values.join() === '1,2' && a.data.cycleTo === null);
+			const lc = lists.find(a => a.data.cycleTo === 0 && a.data.values.join() === '1,2');
+			const b1 = l12.build(), b2 = l12.build();
+			const cb = lc.build();
+			return {
+				emptyTr: lists[0].show('tr'), emptyEn: lists[0].show('en'), emptyDe: lists[0].show('de'),
+				plain: l12.show('en'), cyc: lc.show('tr'),
+				code: l12.code('cx'), emptyCode: lists[0].code('cx'), cycCode: lc.code('cx'),
+				walked: (() => { const o = []; for (let n = b1; n && o.length < 50; n = n.next) o.push(n.data); return o.join('>'); })(), distinct: b1 !== b2 && b1.next !== b2.next, cycleBuilt: cb.next.next === cb,
+				text: one({ type: 'text', letters: 'a', max: 1 }, a => [a.show('en'), a.code('cx'), a.build()]),
+				tree: one({ type: 'given', as: 'tree', items: [{ v: 4, l: { v: 2, l: null, r: null }, r: { v: 8, l: null, r: null } }] }, a => [a.show('en'), a.code('cx'), a.build().left.data]),
+				trie: one({ type: 'given', as: 'trie', items: [['ab', 'b']] }, a => { const t = a.build(); return [a.show('en'), a.code('cx'), t.raw[0].raw[1].isEnd, t.raw[1].isEnd, t.raw[0].letter, t.raw[0].parentNode === t]; }),
+				ops: one({ type: 'ops', max: 2, values: [1] }, a => a.show('en') + '|' + a.code('cx'))
+			};
+		});
+		expect(r.emptyTr).toBe('boş liste');
+		expect(r.emptyEn).toBe('empty list');
+		expect(r.emptyDe).toBe('leere Liste');
+		expect(r.plain).toBe('1 → 2');
+		expect(r.cyc).toContain('↩');
+		expect(r.code).toBe('var cx = new Node(1, new Node(2))\n');
+		expect(r.emptyCode).toBe('var cx = null\n');
+		expect(r.cycCode).toBe('var cx = new Node(1, new Node(2))\ncx.next.next = cx\n');
+		expect(r.walked).toBe('1>2');
+		expect(r.distinct).toBe(true);
+		expect(r.cycleBuilt).toBe(true);
+		expect(r.text).toEqual([['""', 'var cx = ""\n', ''], ['"a"', 'var cx = "a"\n', 'a']]);
+		expect(r.tree[0]).toEqual(['4(2, 8)', 'var cx = new Node(4)\ncx.left = new Node(2)\ncx.right = new Node(8)\n', 2]);
+		expect(r.trie[0]).toEqual(['{"ab", "b"}', 'var cx = new TrieNode()\ncx.children[0] = new TrieNode()\ncx.children[0].children[1] = new TrieNode()\ncx.children[0].children[1].isEnd = true\ncx.children[1] = new TrieNode()\ncx.children[1].isEnd = true\n', true, true, 0, true]);
+	});
+
+	test('array and matrix are set on the page', async ({ page }) => {
+		await openPage(page, 'exArrayMax.html');
+		await runBlock(page, 0);
+		const r = await page.evaluate(() => {
+			const a = window.dsvCases.inputs({ inputs: { a: { type: 'array', name: 'a', n: 'n', values: [3, 1, 2], max: 3, min: 3 } } }).find(c => c.args.a.data.join() === '3,1,2').args.a;
+			a.build();
+			return { show: a.show('en'), code: a.code('cx'), cells: [0, 1, 2, 3, 7].map(i => window.a[i]), n: window.n };
+		});
+		expect(r.show).toBe('a = [3, 1, 2]');
+		expect(r.code).toBe('a[0] = 3\na[1] = 1\na[2] = 2\nn = 3\n');
+		expect(r.cells).toEqual([3, 1, 2, null, null]);
+		expect(r.n).toBe(3);
+		await openPage(page, 'exRowSum.html');
+		await runBlock(page, 0);
+		const m = await page.evaluate(() => {
+			const x = window.dsvCases.inputs({ inputs: { g: { type: 'matrix', name: 'g', fills: [[[1, 2], [3, 4]]] } } })[0].args.g;
+			x.build();
+			return { show: x.show('en'), code: x.code('c'), raw: window.g.raw.slice(0, 2).map(r => r.slice(0, 2)) };
+		});
+		expect(m.show).toBe('g = [[1, 2], [3, 4]]');
+		expect(m.code).toBe('g[0][0] = 1\ng[0][1] = 2\ng[1][0] = 3\ng[1][1] = 4\n');
+		expect(m.raw).toEqual([[1, 2], [3, 4]]);
+	});
+
+	test('code() runs in the engine and gives the same value as build()', async ({ page }) => {
+		await openPage(page, 'exPalindrome.html');
+		const code = await page.evaluate(() => {
+			const get = (spec, f) => window.dsvCases.inputs({ inputs: { x: spec } }).map(c => c.args.x).find(f);
+			return {
+				list: get({ type: 'list', values: [1, 2], max: 2, cycle: true }, a => a.data.cycleTo === 1).code('cx'),
+				tree: get({ type: 'tree', max: 3 }, a => a.data && a.data.l && a.data.r).code('tx'),
+				trie: get({ type: 'trie', words: ['ab', 'b'], max: 2 }, a => a.data.length === 2).code('rx')
+			};
+		});
+		await runCode(page, code.list + code.tree + code.trie);
+		expect(await valueOf(page, 'cx.next.next === cx.next')).toBe(true);
+		expect(await valueOf(page, 'tx.data + ":" + tx.left.data + ":" + tx.right.data')).toBe('1:2:4');
+		expect(await valueOf(page, 'rx.raw[0].raw[1].isEnd && rx.raw[1].isEnd && !rx.raw[0].isEnd')).toBe(true);
+		expect(await outputText(page)).not.toMatch(/rror|hata/i);
+	});
 });
