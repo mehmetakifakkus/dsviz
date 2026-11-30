@@ -71,6 +71,8 @@ const EXPECTED = {
 	'gridPaths.html': ['[dp[2][3], output()]', [10, '10']],
 	'palindrome.html': ['[a, b, c, output()]', [true, true, false, 'true,true,false']],
 	'anagram.html': ['[x, y, z, output()]', [true, true, false, 'true,true,false']],
+	'trie.html': ['[dsvTrieWords(root).join(","), output()]', ['car,card,care,cat,dog', 'true,false,false']],
+	'autocomplete.html': ['output()', 'car,card,care'],
 	'lcs.html': ['[dp[5][4], output()]', [3, '3']],
 	'knapsack.html': ['[dp[4][7], output()]', [9, '9']],
 	'nQueens.html': ['Array.from(board).map(r => Array.from(r).indexOf(1))', [1, 3, 0, 2]]

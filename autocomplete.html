@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trie ile otomatik tamamlama | Bağlı Listeler</title>
+<script src="js/i18n.js"></script> <!-- settings, language and theme, before the page is drawn -->
+<link rel="stylesheet" href="vendor/codemirror-5.25.2/codemirror.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="lesson">
+<h1 data-lang="tr">Trie ile otomatik tamamlama</h1>
+<h1 data-lang="en">Autocomplete with a trie</h1>
+<h1 data-lang="de">Autovervollständigung mit einem Trie</h1>
+<p class="lead" data-i18n="lessonLead">Blokları sırayla çalıştırın. Bir bloğu çalıştırdığınızda üstündeki bloklar da kendiliğinden yeniden çalışır ve çizim temiz başlar. Animasyonu sağdaki düğmelerle adım adım ileri ve geri oynatabilirsiniz.</p>
+
+<p data-lang="tr">Otomatik tamamlama, yazılmaya başlanan bir kelimenin olası devamlarını önerir: <code>car</code> yazınca <code>car</code>, <code>card</code>, <code>care</code>. Trie bunun için biçilmiş kaftandır: bir önekle başlayan bütün kelimeler, önekin düğümünün altındadır.</p>
+<p data-lang="en">Autocomplete suggests the possible endings of a word being typed: typing <code>car</code> gives <code>car</code>, <code>card</code>, <code>care</code>. A trie is made for this: all words that start with a prefix lie under the node of that prefix.</p>
+<p data-lang="de">Die Autovervollständigung schlägt mögliche Fortsetzungen eines begonnenen Wortes vor: <code>car</code> ergibt <code>car</code>, <code>card</code>, <code>care</code>. Ein Trie ist dafür wie gemacht: alle Wörter, die mit einem Präfix beginnen, liegen unter dem Knoten dieses Präfixes.</p>
+
+<textarea id="text1" class="deneme">
+var root = new TrieNode()        // kök: boş önek
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i &lt; w.length; i++)
+  {
+    var k = w[i] - 'a'             // bu harfin çocuğu
+    if(p.children[k] == null)      // böyle bir çocuk yok: oluştur
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // bir aşağı in
+  }
+  p.isEnd = true                   // burada bir kelime bitiyor
+}
+insert(root, "car")
+insert(root, "card")
+insert(root, "care")
+insert(root, "cat")
+insert(root, "dog")
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="en">
+var root = new TrieNode()        // the root: the empty prefix
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'             // the child of this letter
+    if(p.children[k] == null)      // no such child yet: make it
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // go one level down
+  }
+  p.isEnd = true                   // a word ends here
+}
+insert(root, "car")
+insert(root, "card")
+insert(root, "care")
+insert(root, "cat")
+insert(root, "dog")
+</script>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="de">
+var root = new TrieNode()        // die Wurzel: das leere Präfix
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'             // das Kind dieses Buchstabens
+    if(p.children[k] == null)      // noch kein solches Kind: anlegen
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // eine Ebene tiefer
+  }
+  p.isEnd = true                   // hier endet ein Wort
+}
+insert(root, "car")
+insert(root, "card")
+insert(root, "care")
+insert(root, "cat")
+insert(root, "dog")
+</script>
+
+<p data-lang="tr">İki adım var. <code>prefixNode</code> önekin yolunu izleyip düğümünü bulur (yol koparsa <code>null</code>). <code>collect</code> o düğümden aşağı bütün yolları özyinelemeyle dolaşır: <code>k</code> şimdiye kadarki harflerdir, her çocukta bir harf uzar (<code>char('a' + i)</code>, <code>i</code>'nci harftir); <code>isEnd</code> olan her düğümde <code>k</code> bir kelimedir. Çocuklar harf sırasıyla dolaşıldığı için kelimeler alfabetik sırayla çıkar. Çağrı yığınında her çağrının kendi <code>k</code>'sı görünür.</p>
+<p data-lang="en">There are two steps. <code>prefixNode</code> follows the path of the prefix and finds its node (<code>null</code> if the path breaks). <code>collect</code> walks every path below that node recursively: <code>k</code> holds the letters so far and grows by one letter at each child (<code>char('a' + i)</code> is the <code>i</code>-th letter); at every node with <code>isEnd</code>, <code>k</code> is a word. Because the children are visited in letter order, the words come out in alphabetical order. The call stack shows each call's own <code>k</code>.</p>
+<p data-lang="de">Es gibt zwei Schritte. <code>prefixNode</code> folgt dem Pfad des Präfixes und findet seinen Knoten (<code>null</code>, wenn der Pfad abbricht). <code>collect</code> läuft rekursiv alle Pfade unter diesem Knoten ab: <code>k</code> enthält die bisherigen Buchstaben und wird bei jedem Kind um einen Buchstaben länger (<code>char('a' + i)</code> ist der <code>i</code>-te Buchstabe); an jedem Knoten mit <code>isEnd</code> ist <code>k</code> ein Wort. Weil die Kinder in Buchstabenreihenfolge besucht werden, kommen die Wörter alphabetisch heraus. Der Aufrufstapel zeigt das eigene <code>k</code> jedes Aufrufs.</p>
+
+<textarea id="text2" class="deneme">
+function prefixNode(root, prefix)
+{
+  var p = root
+  for(var i = 0; i &lt; prefix.length; i++)
+  {
+    var k = prefix[i] - 'a'
+    if(p.children[k] == null)      // bu önekle başlayan kelime yok
+      return null
+    p = p.children[k]
+  }
+  return p
+}
+function collect(p, k)
+{
+  if(p.isEnd)                      // k bir kelime
+    print k
+  for(var i = 0; i &lt; 26; i++)
+  {
+    if(p.children[i] != null)
+      collect(p.children[i], k + char('a' + i))   // bir harf daha uzun
+  }
+}
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="en">
+function prefixNode(root, prefix)
+{
+  var p = root
+  for(var i = 0; i < prefix.length; i++)
+  {
+    var k = prefix[i] - 'a'
+    if(p.children[k] == null)      // no word starts with this prefix
+      return null
+    p = p.children[k]
+  }
+  return p
+}
+function collect(p, k)
+{
+  if(p.isEnd)                      // k is a word
+    print k
+  for(var i = 0; i < 26; i++)
+  {
+    if(p.children[i] != null)
+      collect(p.children[i], k + char('a' + i))   // one letter longer
+  }
+}
+</script>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="de">
+function prefixNode(root, prefix)
+{
+  var p = root
+  for(var i = 0; i < prefix.length; i++)
+  {
+    var k = prefix[i] - 'a'
+    if(p.children[k] == null)      // kein Wort beginnt mit diesem Präfix
+      return null
+    p = p.children[k]
+  }
+  return p
+}
+function collect(p, k)
+{
+  if(p.isEnd)                      // k ist ein Wort
+    print k
+  for(var i = 0; i < 26; i++)
+  {
+    if(p.children[i] != null)
+      collect(p.children[i], k + char('a' + i))   // einen Buchstaben länger
+  }
+}
+</script>
+
+<textarea id="text3" class="deneme">
+var start = prefixNode(root, "car")
+if(start != null)
+  collect(start, "car")
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text3" data-lang="en">
+var start = prefixNode(root, "car")
+if(start != null)
+  collect(start, "car")
+</script>
+<script type="text/plain" class="code-variant" data-for="text3" data-lang="de">
+var start = prefixNode(root, "car")
+if(start != null)
+  collect(start, "car")
+</script>
+</main>
+
+<script src="js/grammar.js"></script> <!-- the parser, compiled from grammer.pegjs (npm run build:grammar) -->
+<script src="js/codelang.js"></script> <!-- C++ <-> Düğüm -->
+<script src="js/layout.js"></script>
+<script src="vendor/codemirror-5.25.2/codemirror.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/javascript/javascript.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/clike/clike.js"></script>
+<script src="vendor/codemirror-5.25.2/addon/edit/closetag.js"></script>
+<script src="js/addon/active-line.js"></script>
+<script src="js/addon/closebrackets.js"></script>
+<script src="js/editorSettings.js"></script>
+<script src="js/paper.js"></script>
+<script type="text/paperscript" src="js/linkedlist.js" canvas="myCanvas0"></script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trie: ekleme ve arama | Bağlı Listeler</title>
+<script src="js/i18n.js"></script> <!-- settings, language and theme, before the page is drawn -->
+<link rel="stylesheet" href="vendor/codemirror-5.25.2/codemirror.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="lesson">
+<h1 data-lang="tr">Trie: ekleme ve arama</h1>
+<h1 data-lang="en">Trie: insert and search</h1>
+<h1 data-lang="de">Trie: einfügen und suchen</h1>
+<p class="lead" data-i18n="lessonLead">Blokları sırayla çalıştırın. Bir bloğu çalıştırdığınızda üstündeki bloklar da kendiliğinden yeniden çalışır ve çizim temiz başlar. Animasyonu sağdaki düğmelerle adım adım ileri ve geri oynatabilirsiniz.</p>
+
+<p data-lang="tr">Trie (önek ağacı), kelimeleri harf harf saklayan bir ağaçtır. Kökten aşağı her kenar bir harftir; kökten bir düğüme giden yol bir önektir. Ortak öneki olan kelimeler (<code>car</code>, <code>card</code>, <code>care</code>, <code>cat</code>) aynı yolu paylaşır. Bir kelimenin bittiği düğüm işaretlenir (<code>isEnd</code>); çizimde çift halkadır.</p>
+<p data-lang="en">A trie (prefix tree) is a tree that stores words letter by letter. Every edge going down from the root is a letter; the path from the root to a node is a prefix. Words with a common prefix (<code>car</code>, <code>card</code>, <code>care</code>, <code>cat</code>) share the same path. The node where a word ends is marked (<code>isEnd</code>); in the drawing it has a double ring.</p>
+<p data-lang="de">Ein Trie (Präfixbaum) ist ein Baum, der Wörter Buchstabe für Buchstabe speichert. Jede Kante von der Wurzel abwärts ist ein Buchstabe; der Pfad von der Wurzel zu einem Knoten ist ein Präfix. Wörter mit gemeinsamem Präfix (<code>car</code>, <code>card</code>, <code>care</code>, <code>cat</code>) teilen sich denselben Pfad. Der Knoten, an dem ein Wort endet, ist markiert (<code>isEnd</code>); in der Zeichnung hat er einen doppelten Ring.</p>
+
+<p data-lang="tr"><code>new TrieNode()</code> boş bir düğüm kurar: 26 çocuğu (<code>children[0]</code> <code>a</code> için, … <code>children[25]</code> <code>z</code> için) <code>null</code>, <code>isEnd</code> <code>false</code>. Ekleme kelimenin harflerini sırayla izler: harfin çocuğu yoksa oluşturur, sonra ona iner. Çizimde yalnızca var olan çocuklar görünür, kenarın üstünde harfi yazar.</p>
+<p data-lang="en"><code>new TrieNode()</code> makes an empty node: its 26 children (<code>children[0]</code> for <code>a</code>, … <code>children[25]</code> for <code>z</code>) are <code>null</code>, <code>isEnd</code> is <code>false</code>. Inserting follows the letters of the word: if the letter has no child yet it makes one, then goes down to it. The drawing shows only the children that are there, with the letter on the edge.</p>
+<p data-lang="de"><code>new TrieNode()</code> erzeugt einen leeren Knoten: seine 26 Kinder (<code>children[0]</code> für <code>a</code>, … <code>children[25]</code> für <code>z</code>) sind <code>null</code>, <code>isEnd</code> ist <code>false</code>. Beim Einfügen folgt man den Buchstaben des Wortes: hat der Buchstabe noch kein Kind, wird eines angelegt, dann geht es hinunter. Die Zeichnung zeigt nur die vorhandenen Kinder, mit dem Buchstaben an der Kante.</p>
+
+<textarea id="text1" class="deneme">
+var root = new TrieNode()        // kök: boş önek
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i &lt; w.length; i++)
+  {
+    var k = w[i] - 'a'             // bu harfin çocuğu
+    if(p.children[k] == null)      // böyle bir çocuk yok: oluştur
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // bir aşağı in
+  }
+  p.isEnd = true                   // burada bir kelime bitiyor
+}
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="en">
+var root = new TrieNode()        // the root: the empty prefix
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'             // the child of this letter
+    if(p.children[k] == null)      // no such child yet: make it
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // go one level down
+  }
+  p.isEnd = true                   // a word ends here
+}
+</script>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="de">
+var root = new TrieNode()        // die Wurzel: das leere Präfix
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'             // das Kind dieses Buchstabens
+    if(p.children[k] == null)      // noch kein solches Kind: anlegen
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // eine Ebene tiefer
+  }
+  p.isEnd = true                   // hier endet ein Wort
+}
+</script>
+
+<p data-lang="tr">Beş kelime ekleyelim. <code>card</code> ve <code>care</code>, <code>car</code>'ın yolunu kullanır; yalnızca son harfleri yeni düğümdür.</p>
+<p data-lang="en">Let us insert five words. <code>card</code> and <code>care</code> use the path of <code>car</code>; only their last letters are new nodes.</p>
+<p data-lang="de">Fügen wir fünf Wörter ein. <code>card</code> und <code>care</code> benutzen den Pfad von <code>car</code>; nur ihre letzten Buchstaben sind neue Knoten.</p>
+
+<textarea id="text2" class="deneme">
+insert(root, "car")
+insert(root, "card")
+insert(root, "care")
+insert(root, "cat")
+insert(root, "dog")
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="en">
+insert(root, "car")
+insert(root, "card")
+insert(root, "care")
+insert(root, "cat")
+insert(root, "dog")
+</script>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="de">
+insert(root, "car")
+insert(root, "card")
+insert(root, "care")
+insert(root, "cat")
+insert(root, "dog")
+</script>
+
+<p data-lang="tr">Arama aynı yolu izler. Yol koparsa kelime yoktur. Yol sonuna kadar varsa bu henüz yeterli değildir: <code>"ca"</code>'nın yolu var ama orada bir kelime bitmiyor; sonucu <code>isEnd</code> verir. Ekleme de arama da kelimenin uzunluğu kadar adım sürer: O(<em>m</em>), Trie'de kaç kelime olduğundan bağımsız.</p>
+<p data-lang="en">Searching follows the same path. If the path breaks, the word is not there. If the path goes all the way, that is not enough yet: <code>"ca"</code> has a path, but no word ends there; <code>isEnd</code> gives the answer. Both inserting and searching take as many steps as the word has letters: O(<em>m</em>), however many words the trie holds.</p>
+<p data-lang="de">Die Suche folgt demselben Pfad. Bricht der Pfad ab, fehlt das Wort. Geht der Pfad bis zum Ende, reicht das noch nicht: <code>"ca"</code> hat einen Pfad, aber dort endet kein Wort; <code>isEnd</code> gibt die Antwort. Einfügen und Suchen brauchen so viele Schritte, wie das Wort Buchstaben hat: O(<em>m</em>), egal wie viele Wörter der Trie enthält.</p>
+
+<textarea id="text3" class="deneme">
+function search(root, w)
+{
+  var p = root
+  for(var i = 0; i &lt; w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)      // yol kopuyor: kelime yok
+      return false
+    p = p.children[k]
+  }
+  return p.isEnd                   // yol var; bir kelime mi, yoksa yalnızca önek mi?
+}
+print search(root, "car")
+print search(root, "ca")
+print search(root, "cow")
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text3" data-lang="en">
+function search(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)      // the path breaks: the word is not there
+      return false
+    p = p.children[k]
+  }
+  return p.isEnd                   // the path is there; is it a word or only a prefix?
+}
+print search(root, "car")
+print search(root, "ca")
+print search(root, "cow")
+</script>
+<script type="text/plain" class="code-variant" data-for="text3" data-lang="de">
+function search(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)      // der Pfad bricht ab: das Wort fehlt
+      return false
+    p = p.children[k]
+  }
+  return p.isEnd                   // der Pfad ist da; ein Wort oder nur ein Präfix?
+}
+print search(root, "car")
+print search(root, "ca")
+print search(root, "cow")
+</script>
+</main>
+
+<script src="js/grammar.js"></script> <!-- the parser, compiled from grammer.pegjs (npm run build:grammar) -->
+<script src="js/codelang.js"></script> <!-- C++ <-> Düğüm -->
+<script src="js/layout.js"></script>
+<script src="vendor/codemirror-5.25.2/codemirror.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/javascript/javascript.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/clike/clike.js"></script>
+<script src="vendor/codemirror-5.25.2/addon/edit/closetag.js"></script>
+<script src="js/addon/active-line.js"></script>
+<script src="js/addon/closebrackets.js"></script>
+<script src="js/editorSettings.js"></script>
+<script src="js/paper.js"></script>
+<script type="text/paperscript" src="js/linkedlist.js" canvas="myCanvas0"></script>
+</body>
+</html>
