@@ -141,12 +141,27 @@
 				var ul = mk('ul');
 				lines.forEach(function(l){
 					var li = mk('li', '', typeof l === 'string' ? l : l.text);
+					if(l.watch) li.appendChild(watchButton(l.watch));
 					var drawing = typeof l === 'string' ? null : drawingOf(l.result);
 					if(drawing) li.appendChild(drawing);
 					ul.appendChild(li);
 				});
 				result.appendChild(ul);
 			}
+		}
+
+		// "watch on this input": the student's block runs as usual but is skipped to its end, then only the case plays
+		// (the case's own print makes the student's answer the last line of the output panel)
+		function watchButton(code){
+			var b = mk('button', 'ex-watch', t('exWatch'));
+			b.type = 'button';
+			b.addEventListener('click', function(){
+				if(searching || !window.dsvSkipSteps) return;
+				if(!window.dsvRunBlock((spec.block || 1) - 1)) return;   // the student's own error is explained in the output panel
+				window.dsvSkipSteps();
+				window.dsvRunAnimated(code);   // a failing case explains itself in the output panel
+			});
+			return b;
 		}
 
 		// a failing expectation, as drawn and kept in the history: {i, label, expected, actual, shape, nonList}
@@ -172,9 +187,11 @@
 		}
 		var history = (function(){ var h = readHistory()[file]; return Array.isArray(h) ? h.map(cleanEntry).filter(Boolean).slice(0, HMAX) : []; })(); // kept here too: a browser that stores nothing still shows the visit's attempts
 		function editorOf(){ var cm = card.querySelector('.CodeMirror'); return cm && cm.CodeMirror; }
-		function remember(kind, error, results){
-			var ed = editorOf();
-			history.unshift({t: new Date().toISOString(), lang: window.dsvCodeLang || 'dugum', code: (ed ? ed.getValue() : '').slice(0, CODE_MAX),
+		function snapshot(){ var ed = editorOf(); return {lang: window.dsvCodeLang || 'dugum', code: ed ? ed.getValue() : ''}; }
+		// `was` is the code and language as they were when the check started (a search takes time, the student may type meanwhile)
+		function remember(kind, error, results, was){
+			was = was || snapshot();
+			history.unshift({t: new Date().toISOString(), lang: was.lang, code: was.code.slice(0, CODE_MAX),
 			                 kind: kind, error: error || null, results: results || []});
 			history = history.slice(0, HMAX);
 			var made = history[0];
@@ -295,12 +312,12 @@
 			var lang = window.dsv.settings.lang, call = found.shown && found.shown[lang] || found.call, text;
 			if(found.error){ res.failed = true; res.error = found.error; text = t('exCounterError', {call: call, error: found.error}); }
 			else text = t('exCounter', {call: call, expected: plain(found.expected), actual: plain(found.actual)});
-			return {text: text, result: res};
+			return {text: text, result: res, watch: found.watch};
 		}
 
 		check.addEventListener('click', function(){
 			if(searching) return;
-			var rec = mine();
+			var rec = mine(), was = snapshot();
 			if(!window.dsvRunBlock((spec.block || 1) - 1)){ // the student's own error: explained in the output panel, not an attempt
 				var out = document.getElementById('output');
 				remember('error', out ? out.textContent.trim() : '');
@@ -335,7 +352,7 @@
 				if(!failures.length){
 					rec.done = true;
 					save(rec);
-					remember('pass');
+					remember('pass', null, null, was);
 					show(true, t('exOk'));
 					var link = document.querySelector('.drawer a[href="' + file + '"]');          // the menu shows it now, not at the next load
 					if(link && !link.querySelector('.ex-mark')){
@@ -349,7 +366,7 @@
 					save(rec);
 					var kept = failures.map(function(f){ return f.result; }).filter(Boolean);
 					var firstError = testError || (kept.filter(function(r){ return r.error; })[0] || {}).error || null;
-					remember('fail', firstError, kept);
+					remember('fail', firstError, kept, was);
 					show(false, t('exBad'), failures);
 				}
 				refresh();

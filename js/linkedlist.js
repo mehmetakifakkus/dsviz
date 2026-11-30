@@ -3818,6 +3818,13 @@ window.dsvRunAnimated = function(code){
 	}
 };
 
+// skip the steps added so far (they are shown at once); what is added next plays from its first step.
+// The exercise's "watch" uses it: the student's block is not replayed slowly, only the counterexample is.
+window.dsvSkipSteps = function(){
+	player.pause();
+	player.toEnd();
+};
+
 // forget the program (the user's variables, functions and nodes) and everything drawn
 function resetProgram(){
 	programRuns++;

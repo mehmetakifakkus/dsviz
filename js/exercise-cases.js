@@ -465,6 +465,8 @@
 		return parts.every(function(x){ return /^[A-Za-z_]\w*\s*=\s*(null|-?\d+)$/.test(x); }) ? parts.map(function(x){ return x + '\n'; }).join('') : '';
 	}
 
+	var WATCH_IN = 'cxin_', WATCH_OUT = 'cxout';
+
 	function foundOf(cases, item, expected, actual, error){
 		var names = Object.keys(item.args), expectedData = dataOf(expected);
 		var template = unwrapHelpers(cases.call), args = {}, usedNames = {};
@@ -495,10 +497,16 @@
 			});
 			shown[lang] = line;
 		});
+		// the watch plays the case in the student's own animated run: the input is stored under names a student does not
+		// use (the page's variables stay as they are), and what the call gave is printed last
 		var watch = watchBefore(cases.before);
-		names.forEach(function(n){ watch += item.args[n].code(n); });
-		var watchCall = fill(function(arg, name){ return arg.kind == 'ops' ? '' : name; });
-		if(watchCall.trim() !== '') watch += 'var answer = ' + watchCall + '\n';
+		names.forEach(function(n){
+			var arg = item.args[n];
+			if(arg.kind != 'ops') watch += arg.code(WATCH_IN + n);
+			else watch += arg.data.map(function(o){ return (o[0] == 'pop' ? 'print ' : '') + o[0] + '(' + (o.length > 1 ? o[1] : '') + ')\n'; }).join('');   // every pop is printed
+		});
+		var watchCall = fill(function(arg, name){ return arg.kind == 'ops' ? '' : WATCH_IN + name; });
+		if(watchCall.trim() !== '') watch += 'var ' + WATCH_OUT + ' = ' + watchCall + '\nprint ' + WATCH_OUT + '\n';
 		var shape = window.dsvCompare ? window.dsvCompare.shape(cases.result || cases.call, expectedData)
 			: /^\s*(walk|back)\s*\(/.test(cases.result || cases.call) ? 'list' : Array.isArray(expectedData) ? 'array' : 'value';
 		return {call: literal, shown: shown, expected: expectedData, actual: error ? null : dataOf(actual), error: error || null,

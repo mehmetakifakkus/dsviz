@@ -712,7 +712,7 @@ test.describe('counterexamples: search', () => {
 		expect(r.found.shape).toBe('value');
 		expect(r.found.args).toEqual({ s: 'aaabaa' });
 		expect(r.found.shown).toEqual({ tr: 'isPalindrome("aaabaa")', en: 'isPalindrome("aaabaa")', de: 'isPalindrome("aaabaa")' });
-		expect(r.found.watch).toBe('var s = "aaabaa"\nvar answer = isPalindrome(s)\n');
+		expect(r.found.watch).toBe('var cxin_s = "aaabaa"\nvar cxout = isPalindrome(cxin_s)\nprint cxout\n');
 	});
 
 	test('reverse that returns head: the first counterexample is the list 1 -> 2', async ({ page }) => {
@@ -725,14 +725,14 @@ test.describe('counterexamples: search', () => {
 		expect(r.found.shown.en).toBe('reverse(1 → 2)');
 		expect(r.found.shown.tr).toBe('reverse(1 → 2)');
 		expect(r.found.call).toBe('reverse(new Node(1, new Node(2)))');
-		expect(r.found.watch).toBe('var l = new Node(1, new Node(2))\nvar answer = reverse(l)\n');
+		expect(r.found.watch).toBe('var cxin_l = new Node(1, new Node(2))\nvar cxout = reverse(cxin_l)\nprint cxout\n');
 	});
 
 	test('the watch code runs in the engine', async ({ page }) => {
 		await prepare(page, 'exReverse.html', 'function reverse(head)\n{\n  return head\n}\n');
 		const r = await run(page, 'exReverse.html', REV);
 		await page.evaluate(w => { window.dsvRunBlock(1); return window.dsvRunAnimated(w); }, r.found.watch);
-		expect(await valueOf(page, 'walk(answer)')).toBe('1>2');
+		expect(await valueOf(page, 'walk(cxout)')).toBe('1>2');
 	});
 
 	test('dedupe that also advances after a delete fails on 1, 1, 1', async ({ page }) => {
@@ -751,7 +751,7 @@ test.describe('counterexamples: search', () => {
 		expect(r.found.actual).toEqual([[1], '1']);
 		expect(r.found.shape).toBe('array');
 		expect(r.found.shown.en).toBe('push(1), pop()');
-		expect(r.found.watch).toBe('topNode = null\npush(1)\npop()\n');
+		expect(r.found.watch).toBe('topNode = null\npush(1)\nprint pop()\n');
 	});
 
 	test('an endless loop is reported with the engine message, fast', async ({ page }) => {
@@ -1050,6 +1050,185 @@ test.describe('counterexamples: check', () => {
 		await expect(page.locator('.ex-check')).toBeEnabled();
 		await expect(page.locator('.ex-result')).toBeHidden();
 		expect((await progress(page))['exPalindrome.html']).toBeUndefined();
+		expect(problems).toEqual([]);
+	});
+});
+
+test.describe('counterexamples: watch', () => {
+	const PAL = { call: 'isPalindrome($s)', inputs: { s: { type: 'text', letters: 'ab', max: 6 } } };
+	const REV = { call: 'walk(reverse($l))', inputs: { l: { type: 'list', values: [1, 2], max: 3 } } };
+	const STACK = { call: '$ops', result: '[$r, walk(topNode)]', before: 'topNode = null', inputs: { ops: { type: 'ops', max: 4, values: [1, 2] } } };
+	const TWO_PAIRS = 'function isPalindrome(s)\n{\n  var n = s.length\n  if(n < 2)\n  {\n    return true\n  }\n  if(s[0] != s[n - 1])\n  {\n    return false\n  }\n  if(s[1] != s[n - 2])\n  {\n    return false\n  }\n  return true\n}\n';
+	const TWO_PAIRS_CPP = 'bool isPalindrome(string s)\n{\n  int n = s.length();\n  if(n < 2)\n  {\n    return true;\n  }\n  if(s[0] != s[n - 1])\n  {\n    return false;\n  }\n  if(s[1] != s[n - 2])\n  {\n    return false;\n  }\n  return true;\n}\n';
+	const studentCode = page => page.evaluate(() => document.querySelectorAll('.CodeMirror')[1].CodeMirror.getValue());
+	const steps = page => page.evaluate(() => Number(/\/ (\d+)/.exec(document.querySelector('.dsv-counter').textContent)[1]));
+
+	async function open(page, file, cases, settings) {
+		await page.route('**/' + file, async route => {
+			const res = await route.fetch();
+			const body = (await res.text()).replace('<script type="application/json" id="exercise">\n{', '<script type="application/json" id="exercise">\n{"cases": ' + JSON.stringify(cases) + ',');
+			await route.fulfill({ response: res, body });
+		});
+		return openPage(page, file, settings);
+	}
+	// the texts of the drawing at any step, found by stepping back from the end
+	const textsSeen = async page => {
+		const seen = new Set();
+		const back = page.locator('.dsv-player button[title="Geri adım"]');
+		for (;;) {
+			(await page.evaluate(() => window.dsvState().texts)).forEach(x => seen.add(JSON.stringify(x)));
+			if (!await back.isEnabled()) break;
+			await back.click();
+		}
+		return [...seen].join('|');
+	};
+
+	test('the button is in the counterexample row, plays the case after the block and prints the wrong answer', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		const button = page.locator('.ex-result li').first().locator('button.ex-watch');
+		await expect(button).toBeVisible();
+		await expect(button).toHaveText('Bu girdide izle');
+		expect(await button.getAttribute('type')).toBe('button');
+		await page.evaluate(() => window.dsvRunBlock(1));
+		await skipToEnd(page);
+		const own = await steps(page);
+		await button.click();
+		expect(await steps(page)).toBeGreaterThan(own);
+		await skipToEnd(page);
+		expect((await outputText(page)).trim().split('\n').pop()).toBe('true');
+		expect(await textsSeen(page)).toContain('aaabaa');
+		expect(await studentCode(page)).toBe(TWO_PAIRS);
+		expect(problems).toEqual([]);
+	});
+
+	test('the block is not replayed slowly: the player stands at the end of the block and plays the case', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		await page.locator('button.ex-watch').click();
+		const cursor = await page.evaluate(() => Number(/(\d+) \//.exec(document.querySelector('.dsv-counter').textContent)[1]));
+		const total = await steps(page);
+		const own = await page.evaluate(() => { window.dsvRunBlock(1); return Number(/\/ (\d+)/.exec(document.querySelector('.dsv-counter').textContent)[1]); });
+		expect(cursor).toBeGreaterThanOrEqual(own);   // the block's own steps are behind the cursor
+		expect(total).toBeGreaterThan(own);
+		expect(problems).toEqual([]);
+	});
+
+	test('a pressed key on the button works too, and the history items have no such button', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		await check(page);
+		await page.locator('.ex-history > summary').click();
+		await page.locator('.ex-hist-item summary').first().click();
+		await expect(page.locator('.ex-history .ex-watch')).toHaveCount(0);
+		await page.locator('button.ex-watch').focus();
+		await page.keyboard.press('Enter');
+		await skipToEnd(page);
+		expect((await outputText(page)).trim().split('\n').pop()).toBe('true');
+		expect(problems).toEqual([]);
+	});
+
+	test('a new check removes the button when nothing is found', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		await expect(page.locator('button.ex-watch')).toHaveCount(1);
+		await setStudent(page, solutionOf('exPalindrome.html'));
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toBeVisible();
+		await expect(page.locator('button.ex-watch')).toHaveCount(0);
+		expect(problems).toEqual([]);
+	});
+
+	test('the watch does not overwrite the student variables', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS + 'var s = 7\nvar answer = 8\nvar l = 9\n');
+		await check(page);
+		await page.locator('button.ex-watch').click();
+		await skipToEnd(page);
+		expect(await valueOf(page, 's')).toBe(7);
+		expect(await valueOf(page, 'answer')).toBe(8);
+		expect(await valueOf(page, 'l')).toBe(9);
+		expect(problems).toEqual([]);
+	});
+
+	test('in C++ code the watch still runs', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL, { codeLang: 'cpp' });
+		await setStudent(page, TWO_PAIRS_CPP);
+		await check(page);
+		await expect(page.locator('.ex-result li').first()).toContainText('isPalindrome("aaabaa")');
+		await page.locator('button.ex-watch').click();
+		await skipToEnd(page);
+		expect((await outputText(page)).trim().split('\n').pop()).toBe('true');
+		expect(await textsSeen(page)).toContain('aaabaa');
+		expect(problems).toEqual([]);
+	});
+
+	test('a list exercise draws the input list', async ({ page }) => {
+		const problems = await open(page, 'exReverse.html', REV);
+		await check(page);
+		await page.locator('button.ex-watch').click();
+		await skipToEnd(page);
+		const nodes = await page.evaluate(() => window.dsvState().nodes);
+		expect(nodes).toEqual(expect.arrayContaining([1, 2]));
+		expect(problems).toEqual([]);
+	});
+
+	test('a stack case prints every pop', async ({ page }) => {
+		const problems = await open(page, 'exStack.html', STACK);
+		await setStudent(page, 'function push(v)\n{\n  var node = new Node(v)\n  node.next = topNode\n  topNode = node\n}\nfunction pop()\n{\n  return topNode.data\n}\n');
+		await check(page);
+		await page.locator('button.ex-watch').click();
+		await skipToEnd(page);
+		expect((await outputText(page)).trim().split('\n').pop()).toBe('1');
+		expect(problems).toEqual([]);
+	});
+
+	test('a student code that fails on the input shows its error in the output panel, without a page error', async ({ page }) => {
+		const problems = await open(page, 'exReverse.html', REV);
+		await setStudent(page, 'function reverse(head)\n{\n  return head.next.next.next\n}\n');
+		await check(page);
+		await expect(page.locator('.ex-result li').first()).toContainText('hata verdi');
+		await page.locator('button.ex-watch').click();
+		await skipToEnd(page);
+		expect((await outputText(page)).trim().length).toBeGreaterThan(0);
+		expect(await outputText(page)).not.toMatch(/^true$/m);
+		expect(problems).toEqual([]);
+	});
+
+	test('a click while the search runs does nothing; a second click replays instead of piling up', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		const button = page.locator('button.ex-watch');
+		await button.click();
+		const once = await steps(page);
+		await button.click();
+		expect(await steps(page)).toBe(once);   // the program starts afresh each time: the same number of steps
+		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 30 }; });
+		await page.evaluate(() => { window.dsvCasesOptions = { slice: 1, delay: 30 }; });
+		await check(page);
+		await expect(page.locator('.ex-searching')).toBeVisible();
+		await page.evaluate(() => { const b = document.querySelector('button.ex-watch'); if (b) b.click(); });
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		await expect(page.locator('.ex-searching')).toHaveCount(0);
+		expect(problems).toEqual([]);
+	});
+
+	test('the stored attempt holds the code that was checked, not what the editor has when the search ends', async ({ page }) => {
+		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 30 }; });
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		await expect(page.locator('.ex-searching')).toBeVisible();
+		await setStudent(page, '// changed while searching\n');
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('dsv-attempts'))['exPalindrome.html'][0]);
+		expect(stored.code).toBe(TWO_PAIRS);
+		expect(stored.kind).toBe('fail');
 		expect(problems).toEqual([]);
 	});
 });
