@@ -42,7 +42,7 @@
 - [x] Bootstrap 3, jQuery ve kullanılmayan dosyalar kaldırıldı; SSS README'ye taşındı.
 - [x] Fonksiyonlar: `function` / `fonksiyon`, parametreler, yerel değişkenler, `return` / `döndür`, ifade içinde çağrı, özyineleme (200 çağrı sınırı); çağrı yığını paneli ve yerel pointer'lar (özyinelemede `p`, `p₂`, `p₃`).
 - [x] Operatörsüz koşullar: `if(p)`, `while(p.next)`, `while(!isEmpty())`, `if(p && p.next)`; `!`, `not`, `değil`, iç içe parantez.
-- [x] Tarayıcı testleri (Playwright, şu an 839 test) ve her PR'da çalışan GitHub Actions iş akışı.
+- [x] Tarayıcı testleri (Playwright, şu an 854 test) ve her PR'da çalışan GitHub Actions iş akışı.
 - [x] Metinler: `"..."`, `s[i]`, `s.length`, `'a'`, `c - 'a'`, `char(...)`; harf şeritleri, palindrom ve anagram sayfaları ve alıştırmaları.
 - [x] Trie: `new TrieNode()`, `children[26]`, `isEnd`; harfli kenarlarla ağaç çizimi, ekleme/arama ve otomatik tamamlama sayfaları, "Trie'de kelime ara" alıştırması.
 - [x] Mobil ve performans taraması: zaman çizelgesinde atlamada tuval ve kod vurgusu bir kez güncellenir (Kruskal 3,5 sn → 0,7 sn); telefonda geniş çizimler %55 altına küçülmez, kart yana kaydırılır.
