@@ -1246,6 +1246,53 @@ test.describe('quiet runs', () => {
 		expect((await state(page)).arrays).toEqual([]);                      // nor draw its own arrays
 		expect(problems).toEqual([]);
 	});
+
+	test('a scratch region forgets what quiet runs made in it, over several separate calls', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var x = new Node(1)\n');
+		await skipToEnd(page);
+		const before = await state(page);
+		const trie25 = 'var i = 0\nwhile(i < 25)\n{\n  var t = new TrieNode()\n  i = i + 1\n}\n';
+		for (let round = 0; round < 2; round++) {                              // 50 of the 60 allowed per round: twice means the limit must not build up
+			const token = await page.evaluate(() => window.dsvScratchBegin());
+			const first = await page.evaluate(code => window.dsvRunQuiet(code), trie25);
+			const second = await page.evaluate(code => window.dsvRunQuiet(code + 'var m = new Node(5)\nvar tmp = new Array(3)\n'), trie25);
+			expect(first).toEqual({ ok: true, error: '' });
+			expect(second).toEqual({ ok: true, error: '' });
+			expect(await page.evaluate(() => typeof window.tmp)).toBe('object');
+			await page.evaluate(t => window.dsvScratchEnd(t), token);
+			expect(await state(page)).toEqual(before);
+			expect(await page.evaluate(() => typeof window.tmp)).toBe('undefined');
+			expect(await page.evaluate(() => typeof window.m)).toBe('undefined');
+			expect(await valueOf(page, 'x.data')).toBe(1);                      // what was there before stays
+		}
+		const next = await page.evaluate(() => window.dsvRunQuiet('var n2 = new Node(2)\nprint n2.id\n'));
+		expect(next.ok).toBe(true);
+		expect(problems).toEqual([]);
+	});
+
+	test('dsvProgramRuns grows when a block runs or the program is reset', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await setBlock(page, 0, 'var x = new Node(1)\n');
+		const a = await page.evaluate(() => window.dsvProgramRuns());
+		await page.evaluate(() => window.dsvRunQuiet('var q = 1\n'));
+		expect(await page.evaluate(() => window.dsvProgramRuns())).toBe(a);      // a quiet run is not a program run
+		await page.evaluate(() => window.dsvRunBlock(0));
+		expect(await page.evaluate(() => window.dsvProgramRuns())).toBeGreaterThan(a);
+		expect(problems).toEqual([]);
+	});
+
+	test('dsvRunAnimated adds the steps of raw Düğüm, in any code language', async ({ page }) => {
+		const problems = await openPage(page, 'index.html', { codeLang: 'cpp' });
+		const max = () => page.evaluate(() => +document.querySelector('.dsv-timeline').max);
+		const before = await max();
+		expect(await page.evaluate(() => window.dsvRunAnimated('var q = new Node(7)\nprint q.data\n'))).toBe(true);
+		expect(await max()).toBeGreaterThan(before);
+		await skipToEnd(page);
+		expect((await outputText(page)).trim()).toBe('7');
+		expect(await page.evaluate(() => window.dsvRunAnimated('var q = \n'))).toBe(false);
+		expect(problems).toEqual([]);
+	});
 });
 
 test('texts and letters in the variables panel and in print', async ({ page }) => {
