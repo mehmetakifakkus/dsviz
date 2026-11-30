@@ -130,6 +130,16 @@
 		exHistPass: {tr: 'Geçti', en: 'Passed', de: 'Bestanden'},
 		exHistFail: {tr: 'Kaldı', en: 'Failed', de: 'Nicht bestanden'},
 		exHistError: {tr: 'Kod çalışmadı', en: 'The code did not run', de: 'Der Code lief nicht'},
+		exSearching: {tr: 'Karşı örnek aranıyor… {tried} / {total}', en: 'Looking for a counterexample… {tried} / {total}', de: 'Suche nach einem Gegenbeispiel… {tried} / {total}'},
+		exCounter: {tr: 'Karşı örnek: {call} — beklenen {expected}, senin sonucun {actual}', en: 'Counterexample: {call} — expected {expected}, your result {actual}', de: 'Gegenbeispiel: {call} — erwartet {expected}, dein Ergebnis {actual}'},
+		exCounterError: {tr: 'Karşı örnek: {call} — kodun bu girdide hata verdi: {error}', en: 'Counterexample: {call} — your code failed on this input: {error}', de: 'Gegenbeispiel: {call} — dein Code ist bei dieser Eingabe fehlgeschlagen: {error}'},
+		exWatch: {tr: 'Bu girdide izle', en: 'Watch on this input', de: 'Mit dieser Eingabe ansehen'},
+		exCounterLabel: {tr: 'Karşı örnek: {call}', en: 'Counterexample: {call}', de: 'Gegenbeispiel: {call}'},
+		// the words inside the inputs of the counterexample search (js/exercise-cases.js), asked for in any language
+		cxEmptyList: {tr: 'boş liste', en: 'empty list', de: 'leere Liste'},
+		cxEmptyTree: {tr: 'boş ağaç', en: 'empty tree', de: 'leerer Baum'},
+		cxNoCalls: {tr: 'çağrı yok', en: 'no calls', de: 'keine Aufrufe'},
+		cxNode: {tr: 'düğüm', en: 'node', de: 'Knoten'},
 		exCmpExpected: {tr: 'Beklenen', en: 'Expected', de: 'Erwartet'},
 		exCmpActual: {tr: 'Senin sonucun', en: 'Your result', de: 'Dein Ergebnis'},
 		exCmpEmpty: {tr: 'boş', en: 'empty', de: 'leer'},
@@ -479,14 +489,16 @@
 		try { localStorage.setItem('dsv-settings', JSON.stringify(settings)); } catch(e) {}
 	}
 
-	function t(key, vars){
+	// the text of a key in a given language (t() asks for the page's language)
+	function textIn(key, lang, vars){
 		var entry = TEXT[key];
 		if(!entry) return key;
-		var text = entry[settings.lang] !== undefined ? entry[settings.lang] : entry.tr;
+		var text = entry[lang] !== undefined ? entry[lang] : entry.tr;
 		if(typeof text === 'string' && vars)
 			text = text.replace(/\{(\w+)\}/g, function(m, name){ return vars[name] !== undefined ? vars[name] : m; });
 		return text;
 	}
+	function t(key, vars){ return textIn(key, settings.lang, vars); }
 
 	function applyTheme(){
 		var theme = settings.theme;
@@ -509,6 +521,7 @@
 		TEXT: TEXT,
 		settings: settings,
 		t: t,
+		tIn: textIn,
 		// change one setting, store it and apply what can be applied at once
 		set: function(key, value){
 			settings[key] = value;

@@ -83,7 +83,27 @@ var y = append(x, 9)   // ein Probeaufruf
    "Appending 2 to a list of one node",
    "2 an eine Liste mit einem Knoten anhängen"
   ]
- ]
+ ],
+ "cases": {
+  "call": "append($l, $v)",
+  "result": "walk($r)",
+  "inputs": {
+   "l": {
+    "type": "list",
+    "values": [
+     1,
+     2
+    ],
+    "max": 3
+   },
+   "v": {
+    "type": "number",
+    "values": [
+     9
+    ]
+   }
+  }
+ }
 }
 </script>
 <script type="text/plain" id="ex-solution">
@@ -121,6 +141,7 @@ var y = append(x, 9)
 <script src="js/firebase-config.js"></script>
 <script src="js/classroom.js"></script>
 <script src="js/exercise-compare.js"></script>
+<script src="js/exercise-cases.js"></script>
 <script src="js/exercise.js"></script>
 </body>
 </html>

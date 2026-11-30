@@ -3774,8 +3774,60 @@ window.dsvEvalQuiet = function(expression, helpers){
 	});
 };
 
+// Scratch region: between Begin and End quiet runs may make nodes, arrays and globals that are forgotten at End
+// (the counterexample search runs hundreds of inputs and must leave the student's program as it was).
+// The region is several separate quiet calls, so what to cut back to is kept in the token.
+window.dsvScratchBegin = function(){
+	var names = {};
+	for(var name in userGlobals)
+		names[name] = true;
+	return {nodes: allNodes.length, arrays: allArrays.length, tries: allTrieNodes.length,
+	        nodeCounter: Node.counter, trieCounter: TrieNode.counter, names: names, runs: programRuns};
+};
+
+window.dsvScratchEnd = function(token){
+	if(token.runs !== programRuns) // the program was reset meanwhile: that already forgot everything, and what is there now is the student's
+		return;
+	allNodes.length = token.nodes;
+	allArrays.length = token.arrays;
+	allTrieNodes.length = token.tries;
+	Node.counter = token.nodeCounter;
+	TrieNode.counter = token.trieCounter;
+	for(var name in userGlobals){
+		if(token.names[name]) // made before Begin: stays (also when its value was changed)
+			continue;
+		delete window[name];
+		delete userGlobals[name];
+	}
+};
+
+// how often the program was reset (every block run starts with a reset): a long search watches it to stop when the student runs the page
+var programRuns = 0;
+window.dsvProgramRuns = function(){ return programRuns; };
+
+// code: Düğüm. Runs like a normal run (steps are added to the player), but as it is: no code-language
+// translation, no editor line. Returns false when it failed (the error is in the output panel).
+window.dsvRunAnimated = function(code){
+	var editor = window.activeEditor;
+	window.activeEditor = null;
+	rawDugum = true;
+	try { return !!parse(code); }
+	finally {
+		rawDugum = false;
+		window.activeEditor = editor;
+	}
+};
+
+// skip the steps added so far (they are shown at once); what is added next plays from its first step.
+// The exercise's "watch" uses it: the student's block is not replayed slowly, only the counterexample is.
+window.dsvSkipSteps = function(){
+	player.pause();
+	player.toEnd();
+};
+
 // forget the program (the user's variables, functions and nodes) and everything drawn
 function resetProgram(){
+	programRuns++;
 	finishTween();
 	player.pause();
 	resetVisuals();

@@ -285,6 +285,25 @@ test.describe('teacher page', () => {
 		expect(problems).toEqual([]);
 	});
 
+	test('a counterexample of an attempt reads "Karşı örnek: call" in the list and in the attempt', async ({ page }) => {
+		const problems = await classPage(page, '#plan=' + planStr(PLAN) + '&c=dugum');
+		await signedUpTeacher(page);
+		await page.fill('#cl-name', 'Sınıf A');
+		await page.click('#cl-create');
+		const code = (await page.locator('#cl-view .cl-link').inputValue()).slice(-6);
+		const counter = { counter: true, i: -1, label: 'reverse(new Node(1, new Node(2)))', shown: { tr: 'reverse(1 → 2)', en: 'reverse(1 → 2)', de: 'reverse(1 → 2)' }, expected: '2>1', actual: '1>2', shape: 'list', nonList: false };
+		const rec = Object.assign({}, RECORD, { results: [counter, ...RECORD.results] });
+		await page.evaluate(([code, rec]) => window.dsvClassroom.join(code, 'Ayşe').then(() => window.dsvClassroom.send('exReverse.html', rec, {})), [code, rec]);
+		await page.click('#cl-refresh');
+		await page.locator('.cl-table td.cl-cell[data-file="exReverse.html"]').click();
+		const item = page.locator('#cl-attempts .ex-hist-item').first();
+		await expect(item.locator('summary .ex-hist-issue')).toHaveText('Karşı örnek: reverse(1 → 2)');
+		await item.locator('summary').click();
+		await expect(item.locator('.ex-hist-label').first()).toHaveText('Karşı örnek: reverse(1 → 2)');
+		await expect(item.locator('.ex-hist-label').nth(1)).toHaveText('Dört düğümlü listeyi ters çevirince');
+		expect(problems).toEqual([]);
+	});
+
 	test('closing joining, deleting a student, deleting the class (also after it stopped halfway)', async ({ page }) => {
 		const problems = await classPage(page, '#plan=' + planStr(PLAN) + '&c=dugum');
 		await signedUpTeacher(page);
@@ -386,6 +405,29 @@ test.describe('students', () => {
 		await page.click('.ex-check');
 		s = (await teacherSees(page, code))[0];
 		expect(s.progress['exLength.html']).toBeUndefined();
+		expect(problems).toEqual([]);
+	});
+
+	test('a counterexample reaches the teacher with the call as its label and nothing of the hidden test', async ({ page }) => {
+		const problems = await studentBrowser(page);
+		const code = await aClass(page);
+		await joinAs(page, code, 'Ayşe');
+		await page.route('**/exReverse.html', async route => {      // the page gets its cases here until it carries them itself
+			const res = await route.fetch();
+			const cases = { call: 'walk(reverse($l))', inputs: { l: { type: 'list', values: [1, 2], max: 3 } } };
+			await route.fulfill({ response: res, body: (await res.text()).replace('<script type="application/json" id="exercise">\n{', '<script type="application/json" id="exercise">\n{"cases": ' + JSON.stringify(cases) + ',') });
+		});
+		await openExercise(page, 'exReverse.html');
+		await setStudentCode(page, 'function reverse(head)\n{\n  return head\n}\n');
+		await page.click('.ex-check');
+		await expect(page.locator('.ex-class-status')).toHaveText('Öğretmenine gönderildi.');
+		const uid = await page.evaluate(() => window.dsvClassroom.membership().uid);
+		const attempts = await page.evaluate(([code, uid]) => window.dsvClassroom.listAttempts(code, uid, 'exReverse.html'), [code, uid]);
+		expect(attempts).toHaveLength(1);
+		expect(attempts[0].kind).toBe('fail');
+		expect(attempts[0].results[0].counter).toBe(true);
+		expect(attempts[0].results[0].label).toBe('reverse(new Node(1, new Node(2)))');
+		expect(JSON.stringify(attempts[0])).not.toMatch(/build|load\b|d1/);
 		expect(problems).toEqual([]);
 	});
 

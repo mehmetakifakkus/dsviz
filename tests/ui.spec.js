@@ -422,6 +422,32 @@ test.describe('phone', () => {
 	});
 });
 
+test.describe('the drawing card stays in view', () => {
+	test('on a wide screen it is sticky and stays at its offset while the page scrolls', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		const problems = await openPage(page, 'mergeSort.html');
+		const card = page.locator('.card.viz');
+		const style = await card.evaluate(e => ({ position: getComputedStyle(e).position, top: parseFloat(getComputedStyle(e).top) }));
+		expect(style.position).toBe('sticky');
+		await page.evaluate(() => window.scrollTo(0, 900));
+		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(800);
+		await expect.poll(() => card.evaluate(e => Math.round(e.getBoundingClientRect().top))).toBe(style.top);
+		expect(problems).toEqual([]);
+	});
+
+	test('on a phone the card starts at the top of its column', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const problems = await openPage(page, 'mergeSort.html');
+		const tops = () => page.evaluate(() => [document.querySelector('.card.viz'), document.querySelector('.viz-col')].map(e => Math.round(e.getBoundingClientRect().top)));
+		let [card, col] = await tops();
+		expect(card).toBe(col);
+		await page.evaluate(() => window.scrollTo(0, 600));
+		[card, col] = await tops();
+		expect(card).toBe(col);
+		expect(problems).toEqual([]);
+	});
+});
+
 test('on a wide screen the panels do not fold', async ({ page }) => {
 	const problems = await openPage(page, 'index.html');
 	await expect(page.locator('.viz-folds')).toBeHidden();
@@ -1244,6 +1270,67 @@ test.describe('quiet runs', () => {
 		await skipToEnd(page);
 		expect((await state(page)).doubly).toBe(false);                      // the hidden code used .prev: it must not turn this program doubly linked
 		expect((await state(page)).arrays).toEqual([]);                      // nor draw its own arrays
+		expect(problems).toEqual([]);
+	});
+
+	test('a scratch region forgets what quiet runs made in it, over several separate calls', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var x = new Node(1)\n');
+		await skipToEnd(page);
+		const before = await state(page);
+		const trie25 = 'var i = 0\nwhile(i < 25)\n{\n  var t = new TrieNode()\n  i = i + 1\n}\n';
+		for (let round = 0; round < 2; round++) {                              // 50 of the 60 allowed per round: twice means the limit must not build up
+			const token = await page.evaluate(() => window.dsvScratchBegin());
+			const first = await page.evaluate(code => window.dsvRunQuiet(code), trie25);
+			const second = await page.evaluate(code => window.dsvRunQuiet(code + 'var m = new Node(5)\nvar tmp = new Array(3)\n'), trie25);
+			expect(first).toEqual({ ok: true, error: '' });
+			expect(second).toEqual({ ok: true, error: '' });
+			expect(await page.evaluate(() => typeof window.tmp)).toBe('object');
+			await page.evaluate(t => window.dsvScratchEnd(t), token);
+			expect(await state(page)).toEqual(before);
+			expect(await page.evaluate(() => typeof window.tmp)).toBe('undefined');
+			expect(await page.evaluate(() => typeof window.m)).toBe('undefined');
+			expect(await valueOf(page, 'x.data')).toBe(1);                      // what was there before stays
+		}
+		const next = await page.evaluate(() => window.dsvRunQuiet('var n2 = new Node(2)\nprint n2.id\n'));
+		expect(next.ok).toBe(true);
+		expect(problems).toEqual([]);
+	});
+
+	test('ending a scratch region after the program was reset leaves the new program alone', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await setBlock(page, 0, 'var keep = new Node(3)\nvar arr = new Array(2)\n');
+		const token = await page.evaluate(() => window.dsvScratchBegin());
+		await page.evaluate(() => window.dsvRunQuiet('var tmp = new Node(5)\n'));
+		await page.evaluate(() => window.dsvRunBlock(0));                       // the student runs the page: the program starts over
+		await page.evaluate(t => window.dsvScratchEnd(t), token);
+		await skipToEnd(page);
+		expect(await valueOf(page, 'keep.data')).toBe(3);                       // its globals are not wiped
+		expect(await page.evaluate(() => typeof window.arr)).toBe('object');
+		expect((await state(page)).nodes).toEqual([3]);                         // the registries are not holed
+		expect(problems).toEqual([]);
+	});
+
+	test('dsvProgramRuns grows when a block runs or the program is reset', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await setBlock(page, 0, 'var x = new Node(1)\n');
+		const a = await page.evaluate(() => window.dsvProgramRuns());
+		await page.evaluate(() => window.dsvRunQuiet('var q = 1\n'));
+		expect(await page.evaluate(() => window.dsvProgramRuns())).toBe(a);      // a quiet run is not a program run
+		await page.evaluate(() => window.dsvRunBlock(0));
+		expect(await page.evaluate(() => window.dsvProgramRuns())).toBeGreaterThan(a);
+		expect(problems).toEqual([]);
+	});
+
+	test('dsvRunAnimated adds the steps of raw Düğüm, in any code language', async ({ page }) => {
+		const problems = await openPage(page, 'index.html', { codeLang: 'cpp' });
+		const max = () => page.evaluate(() => +document.querySelector('.dsv-timeline').max);
+		const before = await max();
+		expect(await page.evaluate(() => window.dsvRunAnimated('var q = new Node(7)\nprint q.data\n'))).toBe(true);
+		expect(await max()).toBeGreaterThan(before);
+		await skipToEnd(page);
+		expect((await outputText(page)).trim()).toBe('7');
+		expect(await page.evaluate(() => window.dsvRunAnimated('var q = \n'))).toBe(false);
 		expect(problems).toEqual([]);
 	});
 });

@@ -14,9 +14,9 @@
 <h1 data-lang="en">Exercise: bubble sort</h1>
 <h1 data-lang="de">Übung: Bubblesort</h1>
 
-<p data-lang="tr"><strong>Görev.</strong> <code>sortArray()</code> fonksiyonunu yaz: <code>a</code> dizisinin <code>n</code> hücresini küçükten büyüğe sıralasın (dizinin kendisini değiştirerek). Çalıştır ile denemeni izle, Kontrol et ile cevabını sına.</p>
-<p data-lang="en"><strong>Task.</strong> Write the function <code>sortArray()</code>: it sorts the <code>n</code> cells of the array <code>a</code> from small to large (changing the array itself). Use Run to watch your attempt and Check to test your answer.</p>
-<p data-lang="de"><strong>Aufgabe.</strong> Schreibe die Funktion <code>sortArray()</code>: sie sortiert die <code>n</code> Zellen des Arrays <code>a</code> von klein nach groß (indem sie das Array selbst ändert). Mit Ausführen siehst du deinen Versuch, mit Prüfen testest du deine Antwort.</p>
+<p data-lang="tr"><strong>Görev.</strong> <code>sortArray()</code> fonksiyonunu yaz: <code>a</code> dizisinin ilk <code>n</code> hücresini küçükten büyüğe sıralasın (dizinin kendisini değiştirerek). Çalıştır ile denemeni izle, Kontrol et ile cevabını sına.</p>
+<p data-lang="en"><strong>Task.</strong> Write the function <code>sortArray()</code>: it sorts the first <code>n</code> cells of the array <code>a</code> from small to large (changing the array itself). Use Run to watch your attempt and Check to test your answer.</p>
+<p data-lang="de"><strong>Aufgabe.</strong> Schreibe die Funktion <code>sortArray()</code>: sie sortiert die ersten <code>n</code> Zellen des Arrays <code>a</code> von klein nach groß (indem sie das Array selbst ändert). Mit Ausführen siehst du deinen Versuch, mit Prüfen testest du deine Antwort.</p>
 
 <textarea id="text1" class="deneme">
 var a = new Array(8)      // örnek dizi
@@ -150,7 +150,25 @@ sortArray()            // ein Probeaufruf
    "An array with equal values",
    "Ein Array mit gleichen Werten"
   ]
- ]
+ ],
+ "cases": {
+  "call": "sortArray()",
+  "result": "Array.from(a).slice(0, n)",
+  "inputs": {
+   "a": {
+    "type": "array",
+    "name": "a",
+    "n": "n",
+    "values": [
+     1,
+     2,
+     3
+    ],
+    "min": 1,
+    "max": 4
+   }
+  }
+ }
 }
 </script>
 <script type="text/plain" id="ex-solution">
@@ -188,6 +206,7 @@ sortArray()
 <script src="js/firebase-config.js"></script>
 <script src="js/classroom.js"></script>
 <script src="js/exercise-compare.js"></script>
+<script src="js/exercise-cases.js"></script>
 <script src="js/exercise.js"></script>
 </body>
 </html>

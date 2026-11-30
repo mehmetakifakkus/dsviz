@@ -241,8 +241,8 @@
 					box.textContent = list.length ? '' : t('clNoAttempts');
 					list.forEach(function(h){
 						box.appendChild(window.dsvAttemptView(h, {
-							label: function(r){ return r.label || ''; },
-							issue: function(x){ return x.results && x.results[0] ? x.results[0].label : x.error ? String(x.error).split('\n')[0] : t(x.kind === 'pass' ? 'exHistPass' : x.kind === 'error' ? 'exHistError' : 'exHistFail'); },
+							label: function(r){ return window.dsvCompare.counterLabel(r) || r.label || ''; },
+							issue: function(x){ return x.results && x.results[0] ? window.dsvCompare.counterLabel(x.results[0]) || x.results[0].label : x.error ? String(x.error).split('\n')[0] : t(x.kind === 'pass' ? 'exHistPass' : x.kind === 'error' ? 'exHistError' : 'exHistFail'); },
 							when: when, load: null, note: null}));
 					});
 					attempts.scrollIntoView({block: 'nearest'});

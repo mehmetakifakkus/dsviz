@@ -4,14 +4,23 @@
  * The page holds the machine part as <script type="application/json" id="exercise">:
  *   {"block": 2,                    1-based number of the student's block
  *    "test": "<Düğüm>",             hidden code that runs after the student's block (builds data, calls functions)
- *    "expect": [[expression, expectedJSON, labelTr, labelEn, labelDe], ...]}
+ *    "expect": [[expression, expectedJSON, labelTr, labelEn, labelDe], ...],
+ *    "cases": {...}}                optional: the counterexample search, {call, inputs, result?, before?} (js/exercise-cases.js)
  * the example solution as <script type="text/plain" id="ex-solution"> (Düğüm) and the hints as
  * <ol class="ex-hints" data-lang="tr|en|de"><li>...</li></ol>.
  * An expression is JavaScript over the program's variables; walk(h), back(h) and output() are helpers.
+ * "cases": call is the call to compare, e.g. "isPalindrome($s)"; each $name in it is the input of that name from
+ * `inputs` ({name: generator spec}, see js/exercise-cases.js). result (default: the call) is the expression whose
+ * value is compared, where $r is the call's value (so no input is named r), e.g. "walk($r)". before is Düğüm that
+ * resets the page's own variables before every case, e.g. "topNode = null".
  *
  * Checking: the student's block runs the normal way (animated, errors in the output panel); then the test and
  * the expressions run quietly (see dsvRunQuiet / dsvEvalQuiet in js/linkedlist.js), so the student's drawing
- * stays as it was. What the student did is kept in localStorage 'dsv-exercises': {file: {done, attempts}}.
+ * stays as it was. Unless the hidden test code itself fails (and when the page has "cases"), the check also searches
+ * small inputs for one where the solution and the example solution differ, whether or not the expressions passed:
+ * that counterexample is shown and kept first (a result {counter: true, i: -1, label: call, shown: {tr, en, de}, ...}).
+ * The page's variables that the hidden test and the search overwrite (see dsvCases.keep) get back what the student's
+ * run left in them. What the student did is kept in localStorage 'dsv-exercises': {file: {done, attempts}}.
  */
 (function(){
 	var KEY = 'dsv-exercises';
@@ -117,6 +126,7 @@
 			for(var n = h; n && out.length < 50; n = n[field || 'next']) out.push(n.data);
 			return out.join('>');
 		}
+		function back(h){ return walk(h, 'prev'); }
 		// a value as JSON data for the drawing and the history: something that is not JSON (a function, a node with
 		// a cycle) or very large comes back as its text
 		function asData(v){
@@ -137,12 +147,27 @@
 				var ul = mk('ul');
 				lines.forEach(function(l){
 					var li = mk('li', '', typeof l === 'string' ? l : l.text);
+					if(l.watch) li.appendChild(watchButton(l.watch));
 					var drawing = typeof l === 'string' ? null : drawingOf(l.result);
 					if(drawing) li.appendChild(drawing);
 					ul.appendChild(li);
 				});
 				result.appendChild(ul);
 			}
+		}
+
+		// "watch on this input": the student's block runs as usual but is skipped to its end, then only the case plays
+		// (the case's own print makes the student's answer the last line of the output panel)
+		function watchButton(code){
+			var b = mk('button', 'ex-watch', t('exWatch'));
+			b.type = 'button';
+			b.addEventListener('click', function(){
+				if(searching || !window.dsvSkipSteps) return;
+				if(!window.dsvRunBlock((spec.block || 1) - 1)) return;   // the student's own error is explained in the output panel
+				window.dsvSkipSteps();
+				window.dsvRunAnimated(code);   // a failing case explains itself in the output panel
+			});
+			return b;
 		}
 
 		// a failing expectation, as drawn and kept in the history: {i, label, expected, actual, shape, nonList}
@@ -162,14 +187,17 @@
 		function cleanEntry(h){
 			if(!h || typeof h !== 'object' || Array.isArray(h)) return null;
 			var results = Array.isArray(h.results) ? h.results.filter(function(r){ return r && typeof r === 'object' && !Array.isArray(r); }) : [];
+			results.forEach(function(r){ if(r.shown !== undefined && (!r.shown || typeof r.shown !== 'object' || Array.isArray(r.shown))) delete r.shown; });   // counterexamples keep their `shown`; an old record has neither
 			return {t: String(h.t || ''), lang: String(h.lang || 'dugum'), code: String(h.code || ''), kind: h.kind === 'pass' || h.kind === 'error' ? h.kind : 'fail',
 			        error: h.error ? String(h.error) : null, results: results};
 		}
 		var history = (function(){ var h = readHistory()[file]; return Array.isArray(h) ? h.map(cleanEntry).filter(Boolean).slice(0, HMAX) : []; })(); // kept here too: a browser that stores nothing still shows the visit's attempts
 		function editorOf(){ var cm = card.querySelector('.CodeMirror'); return cm && cm.CodeMirror; }
-		function remember(kind, error, results){
-			var ed = editorOf();
-			history.unshift({t: new Date().toISOString(), lang: window.dsvCodeLang || 'dugum', code: (ed ? ed.getValue() : '').slice(0, CODE_MAX),
+		function snapshot(){ var ed = editorOf(); return {lang: window.dsvCodeLang || 'dugum', code: ed ? ed.getValue() : ''}; }
+		// `was` is the code and language as they were when the check started (a search takes time, the student may type meanwhile)
+		function remember(kind, error, results, was){
+			was = was || snapshot();
+			history.unshift({t: new Date().toISOString(), lang: was.lang, code: was.code.slice(0, CODE_MAX),
 			                 kind: kind, error: error || null, results: results || []});
 			history = history.slice(0, HMAX);
 			var made = history[0];
@@ -213,7 +241,7 @@
 		if(member && (function(){ try { return (JSON.parse(localStorage.getItem('dsv-class-queue') || '[]') || []).length > 0; } catch(e) { return false; } })())
 			C.flush().then(classResult);   // what could not be sent last time
 
-		function labelOf(r){ var e = (spec.expect || [])[r.i]; return (e && (e[langIndex] || e[2])) || r.label; } // in today's language
+		function labelOf(r){ var c = window.dsvCompare && window.dsvCompare.counterLabel(r); if(c) return c; var e = (spec.expect || [])[r.i]; return (e && (e[langIndex] || e[2])) || r.label; } // in today's language
 		function firstIssue(h){
 			if(h.results && h.results.length) return labelOf(h.results[0]);
 			if(h.error) return String(h.error).split('\n')[0];
@@ -255,8 +283,51 @@
 		}
 		renderHistory();
 
+		// ---- the counterexample search: while it runs the check button is off and a loading screen (after 300 ms)
+		// covers the code card and the drawing card; a click on a Çalıştır button cannot start anything meanwhile
+		var searching = false;
+		document.addEventListener('click', function(e){
+			if(searching && e.target.closest && e.target.closest('.dsv-run')){ e.stopPropagation(); e.preventDefault(); }
+		}, true);
+		function loadingScreen(){
+			var veil = null, box = mk('div', 'ex-searching'), text = mk('span', 'ex-searching-text'), bar = mk('progress');
+			box.setAttribute('role', 'status');
+			box.setAttribute('aria-busy', 'true');
+			box.appendChild(text); box.appendChild(bar);
+			var viz = document.querySelector('.card.viz');
+			var screen = {
+				show: function(){ card.appendChild(box); if(viz){ veil = mk('div', 'ex-searching-veil'); veil.setAttribute('aria-hidden', 'true'); viz.appendChild(veil); } },
+				progress: function(tried, total){ text.textContent = t('exSearching', {tried: tried, total: total}); bar.max = total || 1; bar.value = tried; },
+				remove: function(){ if(box.parentNode) box.parentNode.removeChild(box); if(veil && veil.parentNode) veil.parentNode.removeChild(veil); }
+			};
+			return screen;
+		}
+		// -> Promise of {tried, skipped, ms, stopped, found}; a search that fails itself finds nothing
+		function searchCounter(){
+			var screen = loadingScreen(), last = [0, 0], timer = setTimeout(function(){ screen.progress(last[0], last[1]); screen.show(); }, 300);
+			var options = {onProgress: function(tried, total){ last = [tried, total]; screen.progress(tried, total); }};
+			for(var k in (window.dsvCasesOptions || {})) options[k] = window.dsvCasesOptions[k];
+			var source = document.getElementById('ex-solution');
+			var done = function(){ clearTimeout(timer); screen.remove(); };
+			return window.dsvCases.search(spec.cases, source ? source.textContent : '', {walk: walk, back: back}, options).then(function(r){ done(); return r; },
+				function(err){
+					done();
+					if(window.console) console.warn('counterexample search failed:', err && err.message || err);   // a bug of the search must not look like a clean pass
+					return {tried: 0, total: 0, skipped: 0, ms: 0, stopped: 'error', found: null};
+				});
+		}
+		// the counterexample as a result record and as the text of its row
+		function counterResult(found){
+			var res = {counter: true, i: -1, label: found.call, shown: found.shown, expected: found.expected, actual: found.actual, shape: found.shape, nonList: false};
+			var lang = window.dsv.settings.lang, call = found.shown && found.shown[lang] || found.call, text;
+			if(found.error){ res.failed = true; res.error = found.error; text = t('exCounterError', {call: call, error: found.error}); }
+			else text = t('exCounter', {call: call, expected: plain(found.expected), actual: plain(found.actual)});
+			return {text: text, result: res, watch: found.watch};
+		}
+
 		check.addEventListener('click', function(){
-			var rec = mine();
+			if(searching) return;
+			var rec = mine(), was = snapshot();
 			if(!window.dsvRunBlock((spec.block || 1) - 1)){ // the student's own error: explained in the output panel, not an attempt
 				var out = document.getElementById('output');
 				remember('error', out ? out.textContent.trim() : '');
@@ -265,6 +336,8 @@
 			}
 			var typed = window.dsvPrintedText();      // what the student's run printed (the output panel fills only while it is animated)
 			var failures = [];
+			// the page's arrays, matrices and stack top as the student's run left them: the hidden test and the search change them
+			var restore = spec.cases && window.dsvCases ? window.dsvCases.keep(spec.cases) : function(){};
 			var ran = spec.test ? window.dsvRunQuiet(spec.test) : {ok: true, error: ''};
 			var testError = ran.ok ? null : ran.error;
 			if(!ran.ok)
@@ -272,7 +345,7 @@
 			else
 				(spec.expect || []).forEach(function(e, i){
 					sawNonList = false;
-					var got = window.dsvEvalQuiet(e[0], {walk: walk, back: function(h){ return walk(h, 'prev'); }, output: function(){ return typed; }});
+					var got = window.dsvEvalQuiet(e[0], {walk: walk, back: back, output: function(){ return typed; }});
 					var actual = got.ok ? plain(got.value) : got.error;
 					if(!got.ok || actual !== plain(e[1])){
 						var label = e[langIndex] || e[2] || e[0];
@@ -283,28 +356,50 @@
 						failures.push({text: t('exExpected', {label: label, expected: plain(e[1]), actual: actual}), result: res});
 					}
 				});
-			rec.attempts += 1;
-			if(!failures.length){
-				rec.done = true;
-				save(rec);
-				remember('pass');
-				show(true, t('exOk'));
-				var link = document.querySelector('.drawer a[href="' + file + '"]');          // the menu shows it now, not at the next load
-				if(link && !link.querySelector('.ex-mark')){
-					var mark = mk('span', 'ex-mark', ' ✓');
-					mark.title = t('exDone');
-					link.appendChild(mark);
+
+			function finish(found){
+				restore();
+				if(found)
+					failures.unshift(counterResult(found));
+				rec.attempts += 1;
+				if(!failures.length){
+					rec.done = true;
+					save(rec);
+					remember('pass', null, null, was);
+					show(true, t('exOk'));
+					var link = document.querySelector('.drawer a[href="' + file + '"]');          // the menu shows it now, not at the next load
+					if(link && !link.querySelector('.ex-mark')){
+						var mark = mk('span', 'ex-mark', ' ✓');
+						mark.title = t('exDone');
+						link.appendChild(mark);
+					}
+					if(window.dsvPlanDone) window.dsvPlanDone();
 				}
-				if(window.dsvPlanDone) window.dsvPlanDone();
+				else {
+					save(rec);
+					var kept = failures.map(function(f){ return f.result; }).filter(Boolean);
+					var firstError = testError || (kept.filter(function(r){ return r.error; })[0] || {}).error || null;
+					remember('fail', firstError, kept, was);
+					show(false, t('exBad'), failures);
+				}
+				refresh();
 			}
-			else {
-				save(rec);
-				var kept = failures.map(function(f){ return f.result; }).filter(Boolean);
-				var firstError = testError || (kept.filter(function(r){ return r.error; })[0] || {}).error || null;
-				remember('fail', firstError, kept);
-				show(false, t('exBad'), failures);
+
+			if(testError || !spec.cases || !window.dsvCases){
+				window.dsvCasesLast = null;
+				finish(null);
+				return;
 			}
-			refresh();
+			searching = true;
+			check.disabled = true;
+			result.hidden = true;
+			searchCounter().then(function(r){
+				searching = false;
+				check.disabled = false;
+				window.dsvCasesLast = {tried: r.tried, skipped: r.skipped, ms: r.ms, stopped: r.stopped, found: r.found};
+				if(r.stopped === 'reset') return;   // the program was reset meanwhile: nothing of this search is true any more
+				finish(r.found);
+			});
 		});
 
 		refresh();

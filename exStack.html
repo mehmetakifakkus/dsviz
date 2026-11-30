@@ -111,7 +111,22 @@ print pop()
    "Emptying the stack and popping an empty one",
    "Den Stapel leeren und von einem leeren pop"
   ]
- ]
+ ],
+ "cases": {
+  "call": "$ops",
+  "result": "[$r, walk(topNode)]",
+  "before": "topNode = null",
+  "inputs": {
+   "ops": {
+    "type": "ops",
+    "max": 4,
+    "values": [
+     1,
+     2
+    ]
+   }
+  }
+ }
 }
 </script>
 <script type="text/plain" id="ex-solution">
@@ -152,6 +167,7 @@ print pop()
 <script src="js/firebase-config.js"></script>
 <script src="js/classroom.js"></script>
 <script src="js/exercise-compare.js"></script>
+<script src="js/exercise-cases.js"></script>
 <script src="js/exercise.js"></script>
 </body>
 </html>

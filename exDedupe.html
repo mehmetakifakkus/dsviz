@@ -90,7 +90,22 @@ var y = dedupe(x)      // ein Probeaufruf
    "An empty list",
    "Eine leere Liste"
   ]
- ]
+ ],
+ "cases": {
+  "call": "dedupe($l)",
+  "result": "walk($r)",
+  "inputs": {
+   "l": {
+    "type": "list",
+    "values": [
+     1,
+     2
+    ],
+    "sorted": true,
+    "max": 4
+   }
+  }
+ }
 }
 </script>
 <script type="text/plain" id="ex-solution">
@@ -129,6 +144,7 @@ var y = dedupe(x)
 <script src="js/firebase-config.js"></script>
 <script src="js/classroom.js"></script>
 <script src="js/exercise-compare.js"></script>
+<script src="js/exercise-cases.js"></script>
 <script src="js/exercise.js"></script>
 </body>
 </html>
