@@ -451,6 +451,65 @@ function writtenCode(code){
 	                   .replace(/__toChar\(/g, 'char(');
 }
 
+//////////////////////////////////////////  Trie nodes  ///////////////////////////////////////
+//
+// new TrieNode(): 26 children (one per letter a to z, all null) and isEnd (false), as in the textbook
+// (C++ TrieNode* children[26]; bool isEnd). The program's links are children[k]; the drawing has its own
+// copy (shownChildren, shownEnd) that the steps change, so a replay can go back.
+var TRIE_MAX = 60;
+var allTrieNodes = [];
+var trieRequested = false;   // program state: some code on this page made a TrieNode
+function TrieNode(){
+	if(allTrieNodes.length >= TRIE_MAX)
+		throw ownError(currentLine, 'eTrieMany', {max: TRIE_MAX});
+	TrieNode.counter = (TrieNode.counter || 0) + 1;
+	this.id = 't' + TrieNode.counter;
+	this.dsvTrie = true;
+	this.isEnd = false;
+	this.parentNode = null;   // the node whose child it became, and under which letter (for its word)
+	this.letter = -1;
+	var raw = [];
+	for(var i = 0; i < 26; i = i + 1) raw.push(null);
+	this.raw = raw;
+	var self = this;
+	this.children = window.Proxy ? new Proxy(raw, {
+		get: function(target, prop){
+			if(typeof prop === 'string' && /^-?\d+(\.\d+)?$/.test(prop)){
+				if(!validIndex(Number(prop), 26))
+					throw ownError(currentLine, 'eTrieIndex', {name: (self.shownName || 'p') + '.children', i: prop});
+				cellReads.push({trie: self, index: Number(prop)});
+			}
+			return target[prop];
+		},
+		set: function(){ throw ownError(currentLine, 'eTrieField', {field: 'children'}); }
+	}) : raw;
+	// the drawing's copy
+	this.shown = false;
+	this.shownChildren = [];
+	this.shownEnd = false;
+	allTrieNodes.push(this);
+}
+window.TrieNode = TrieNode;
+function isTrieNode(v){ return !!(v && v.dsvTrie); }
+
+// the letters from the root to this node ("ca"), as the program has linked them
+function trieWord(n){
+	var out = '';
+	for(var p = n; p && p.parentNode; p = p.parentNode) out = String.fromCharCode(97 + p.letter) + out;
+	return out;
+}
+// the words of a trie in alphabetical order (the nodes marked isEnd)
+window.dsvTrieWords = function(root){
+	var words = [];
+	(function visit(n, prefix){
+		if(!n) return;
+		if(n.isEnd) words.push(prefix);
+		for(var i = 0; i < 26; i = i + 1) visit(n.raw[i], prefix + String.fromCharCode(97 + i));
+	})(root, '');
+	return words;
+};
+var TRIE_FIELDS = {'children': true, 'isEnd': true};
+
 // An array holding nodes is drawn as a column of buckets (a hash table); an array of
 // numbers (or still empty) as a row of cells over the drawing. Which one is decided by the
 // first value the program puts in it (visual.kind).
@@ -2353,11 +2412,18 @@ function describe(line, res, removed){
 		if(res.value === null) return t('nCellNull', {cell: cell});
 		if(isNode(res.value)) return t('nCellNode', {cell: cell, node: nodeLabel(res.value)});
 		return t('nCellValue', {cell: cell, value: formatValue(res.value)});
+	case 'field index assignment':
+		var child = '`' + line.target + '.' + fieldName('children') + '[' + res.index + ']`';
+		if(res.isNew) return t('nTrieNew', {cell: child, letter: String.fromCharCode(97 + res.index)});
+		if(res.value === null) return t('nCellNull', {cell: child});
+		return t('nTrieChild', {cell: child, node: formatValue(res.value)});
 	case 'object property right':
 		if(res === null || isNode(res)) return pointsTo(res);
 		return t('nValue', {name: name, value: formatValue(res)});
 	case 'object property left':
 	case 'object property left-right':
+		if(isTrieNode(res.target) && res.prop == '.isEnd' && res.value === true) return t('nTrieEnd', {word: trieWord(res.target)});
+		if(isTrieNode(res.target)) return t('nField', {node: formatValue(res.target), field: '`' + fieldName(res.prop.slice(1)) + '`', value: formatValue(res.value)});
 		if(res.prop == '.data') return t('nData', {node: '[' + res.oldData + ']', value: formatValue(res.value)});
 		var field = '`' + fieldName(res.prop.slice(1)) + '`'; // the field as the chosen code language names it (sonraki in Turkish code)
 		if(!VISUAL_FIELD[res.prop]) return t('nField', {node: nodeLabel(res.target), field: field, value: formatValue(res.value)}); // t.height = 2
@@ -2842,7 +2908,8 @@ function processOneItem(item){
 	{
 		item['#evaluation']++;
 
-		var value = item.rhs.type == 'node'   //  x = new? Node(2)  /  Node(i)
+		var value = item.rhs.type == 'trie node' ? new TrieNode()   //  root = new TrieNode()
+			: item.rhs.type == 'node'   //  x = new? Node(2)  /  Node(i)
 			? makeNode(item.rhs)
 			: item.rhs.type == 'array' ? (item.rhs.size2 !== null && item.rhs.size2 !== undefined
 				? makeMatrix(evalExpr(item.rhs.size), evalExpr(item.rhs.size2))   // g = new Array(3, 4)
@@ -2854,6 +2921,8 @@ function processOneItem(item){
 			value.dsvName = item.lhs;                // the name the errors of a matrix or a text call it by
 		if(isNode(value))
 			value.setName(item.lhs);
+		if(isTrieNode(value) && !value.shownName)
+			value.shownName = item.lhs;
 
 		drawGraphics(item, value);
 	}
@@ -2879,6 +2948,7 @@ function processOneItem(item){
 		var path = propertyPath(item.property);
 		var last = item.property[item.property.length-1].join(''); // ".next" or ".data"
 		var target = evalExpr(item.lhs + path.slice(0, path.length - last.length));
+		checkField(target, last.slice(1));
 		var newNode = null;
 		var oldData = target ? target.data : undefined; // the narration names the node by its value before the change
 
@@ -2921,6 +2991,29 @@ function processOneItem(item){
 
 		drawGraphics(item, {array: arr, index: index, value: cellValue, newNode: cellNode});
 	}
+	else if(item.type == 'field index assignment') // p.children[k] = new TrieNode()
+	{
+		item['#evaluation']++;
+
+		var holder = evalExpr(item.target);
+		if(holder === null || holder === undefined)
+			throw ownError(item.lineNumber, 'eNullWrite', {field: item.field});
+		checkField(holder, item.field);
+		if(!isTrieNode(holder) || item.field !== 'children')
+			throw ownError(item.lineNumber, 'eTrieField', {field: item.field});
+		var k = evalExpr(item.index);
+		if(!validIndex(k, 26))
+			throw ownError(item.lineNumber, 'eTrieIndex', {name: item.target + '.children', i: formatValue(k)});
+		var child = item.rhs && item.rhs.type == 'trie node' ? new TrieNode() : item.rhs && item.rhs.type == 'node' ? makeNode(item.rhs) : evalExpr(item.rhs);
+		if(child === undefined) child = null;
+		if(child !== null && !isTrieNode(child))
+			throw ownError(item.lineNumber, 'eTrieChild', {value: formatValue(child)});
+		var before = holder.raw[k];
+		holder.raw[k] = child;
+		if(child && !child.parentNode){ child.parentNode = holder; child.letter = k; }
+
+		drawGraphics(item, {target: holder, index: k, value: child, old: before, isNew: !!(item.rhs && item.rhs.type == 'trie node')});
+	}
 	else if(item.type == 'matrix assignment') // g[i][j] = n
 	{
 		item['#evaluation']++;
@@ -2959,6 +3052,7 @@ function processOneItem(item){
 		var pathLeft = propertyPath(item.propertyLeft);
 		var lastLeft = item.propertyLeft[item.propertyLeft.length-1].join('');
 		var targetLeft = evalExpr(item.lhs + pathLeft.slice(0, pathLeft.length - lastLeft.length));
+		checkField(targetLeft, lastLeft.slice(1));
 
 		var oldDataLeft = targetLeft ? targetLeft.data : undefined;
 		targetLeft[lastLeft.slice(1)] = storable(evalExpr(item.rhs + propertyPath(item.propertyRight)));
@@ -2983,6 +3077,14 @@ function processOneItem(item){
 		var returned = item.text === null ? undefined : evalExpr(item.text);
 		throw {returnSignal: true, value: returned, lineNumber: item.lineNumber}; // caught by callUser
 	}
+}
+
+// a field that the node does not have: a trie node has children and isEnd, a list or tree node the others
+function checkField(target, field){
+	if(isTrieNode(target) && !TRIE_FIELDS[field])
+		throw ownError(currentLine, 'eTrieField', {field: field});
+	if(isNode(target) && TRIE_FIELDS[field])
+		throw ownError(currentLine, 'eTrieField', {field: field});
 }
 
 //////////////////////////////////////  Functions  /////////////////////////////////////////
@@ -3082,6 +3184,7 @@ function codeWord(word){ return codeLangInfo() ? codeLangInfo().display(word) : 
 function formatValue(value){
 	if(isText(value)) return '"' + value.value + '"';
 	if(isChar(value)) return "'" + value.ch + "'";
+	if(isTrieNode(value)) return t('trieNodeValue', {path: trieWord(value)});
 	if(isNode(value)) return t('nodeValue', {data: value.data});
 	if(isArray(value)) return t('arrayValue', {n: value.length});
 	if(value && value.dsvRow) return t('rowValue', {n: value.length});   // g[1]: a row of a matrix
@@ -3202,6 +3305,8 @@ window.parse = function(text) {
 			doublyRequested = true;
 		if(/\.(left|right)\b/.test(text))
 			treeRequested = true;
+		if(/\bTrieNode\b/.test(text))
+			trieRequested = true;
 		if(HEAP_FORMULA.test(text))
 			heapRequested = true;
 		text.replace(new RegExp('(' + NAME_RE + ')\\s*\\[\\s*(' + NAME_RE + ')', 'g'), function(m, array, index){
@@ -3313,7 +3418,7 @@ function quietly(work){
 	// does not change how the student's own animation is drawn (drawing modes, index markers, open calls)
 	var kept = {doubly: doublyRequested, tree: treeRequested, heap: heapRequested, uses: JSON.stringify(indexUses),
 	            cols: JSON.stringify(gridColUses), open: unfinishedCalls.slice(), frames: frames.slice(),
-	            subscripted: JSON.stringify(subscripted), letterArrays: JSON.stringify(letterArrays)};
+	            subscripted: JSON.stringify(subscripted), letterArrays: JSON.stringify(letterArrays), trie: trieRequested};
 	player.add = function(){};
 	player.play = function(){};
 	window.activeEditor = null;
@@ -3329,6 +3434,7 @@ function quietly(work){
 		gridColUses = JSON.parse(kept.cols);
 		subscripted = JSON.parse(kept.subscripted);
 		letterArrays = JSON.parse(kept.letterArrays);
+		trieRequested = kept.trie;
 		unfinishedCalls = kept.open;
 		frames = kept.frames;
 		clearErrorLines();   // a hidden run that failed inside the student's function must not mark the student's line
@@ -3375,6 +3481,8 @@ function resetProgram(){
 	delete window.temp_node; // made by the command prompt for Node(5)
 
 	allNodes = [];
+	allTrieNodes = [];
+	trieRequested = false;
 	allArrays = [];
 	pointers = [];
 	pointerMap = {};

@@ -27,6 +27,33 @@ function isEmpty()
 `;
 
 // [name, code blocks, expression, expected value]
+const TRIE = `var root = new TrieNode()
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)
+      p.children[k] = new TrieNode()
+    p = p.children[k]
+  }
+  p.isEnd = true
+}
+function search(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)
+      return false
+    p = p.children[k]
+  }
+  return p.isEnd
+}
+`;
+
 const RESULTS = [
 	// loops
 	['for over a list', [LIST, 'var c = 0\nfor(var p = x; p != null; p = p.next)\n  c++\n'], '[c, p]', [3, null]],
@@ -77,7 +104,8 @@ const RESULTS = [
 	['empty text', ['var e = ""\nvar n = e.length\nvar k = e + "a"\n'], '[n, String(k)]', [0, 'a']],
 	['a text compared with null', ['var s = "a"\nvar b = s != null\n'], 'b', true],
 	['a comparison as a value, in a declaration and an assignment', ['var a = 1\nvar b = 1\nvar same = a == b\nvar other = (a == b)\nvar c = 2\nsame = a == c\n'], '[same, other]', [false, true]],
-	['letters compared and kept in a variable', ["var s = \"aa\"\nvar c = s[0]\nvar d = s[1]\nvar same = c == d\n"], 'same', true]
+	['letters compared and kept in a variable', ["var s = \"aa\"\nvar c = s[0]\nvar d = s[1]\nvar same = c == d\n"], 'same', true],
+	['a trie: insert and search', [TRIE, 'insert(root, "car")\ninsert(root, "cat")\nvar a = search(root, "car")\nvar b = search(root, "ca")\nvar c = search(root, "dog")\n'], '[dsvTrieWords(root), root.children[2] != null, root.children.length, a, b, c]', [['car', 'cat'], true, 26, true, false, false]]
 ];
 
 // [name, code, the message in Çıktı]
@@ -107,7 +135,14 @@ const ERRORS = [
 	['a text compared with a literal', 'var s = "ab"\nif(s == "ab")\n  print 1\n', /Satır 2: .*harf harf/],
 	['a text compared with a letter by !=', 'var s = "ab"\nvar c = s[0]\nif(s != c)\n  print 1\n', /Satır 3: .*== ya da !=.*harf harf/],
 	['a missing letter of a parameter', 'function f(t)\n{\n  return t[5]\n}\nvar w = "abc"\nvar x = f(w)\n', /Satır 3: Metinde 5 numaralı harf yok: metnin 3 harfi var, geçerli indisler 0 ile 2 arası\./],
-	['a letter of the empty text', 'function f(t)\n{\n  return t[0]\n}\nvar x = f("")\n', /Satır 3: Metin boş, 0 numaralı harf okunamaz\./]
+	['a letter of the empty text', 'function f(t)\n{\n  return t[0]\n}\nvar x = f("")\n', /Satır 3: Metin boş, 0 numaralı harf okunamaz\./],
+	['a trie node has no next', 'var root = new TrieNode()\nroot.next = null\n', /Satır 2: .*children.*isEnd/],
+	['a list node has no children', 'var n = new Node(1)\nn.children[0] = null\n', /Satır 2: .*children.*isEnd/],
+	['a list node has no isEnd', 'var n = new Node(1)\nn.isEnd = true\n', /Satır 2: .*children.*isEnd/],
+	['a trie node has 26 children', 'var root = new TrieNode()\nroot.children[26] = null\n', /Satır 2: root.children\[26\]: .*26 çocuğu var.*0 ile 25/],
+	['a word with a letter outside a to z in a trie', TRIE + 'insert(root, "ça")\n', /Satır 8: .*a–z/],
+	['a child of a trie node is a trie node', 'var root = new TrieNode()\nroot.children[0] = new Node(1)\n', /Satır 2: .*Trie/],
+	['at most 60 trie nodes', 'for(var i = 0; i < 61; i++)\n{\n  var t = new TrieNode()\n}\n', /Satır 3: .*60/]
 ];
 
 test.describe('results', () => {

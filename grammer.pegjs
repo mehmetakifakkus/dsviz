@@ -333,7 +333,7 @@ field_index_access
 
 // p.children[k] = new TrieNode() / null / q
 field_index_assignment
- = _ v:name prop:('.' n:name { return n; })+ _ '[' _ i:expression_statement _ ']' _ '=' !'=' _ right:(t:trie_constructor { return t; } / e:expression_statement { return e.text.trim(); }) _ nl {
+ = _ v:name prop:('.' n:name { return n; })+ _ '[' _ i:expression_statement _ ']' _ '=' !'=' _ right:(t:trie_constructor { return t; } / o:Object_Constructor { return o; } / e:expression_statement { return e.text.trim(); }) _ nl {
 	var target = [v].concat(prop.slice(0, -1)).join('.'), field = prop[prop.length - 1];
 	var rhsText = typeof right === 'string' ? right : 'new TrieNode()';
 	return {'type': 'field index assignment', '#evaluation': 0, 'target': target, 'field': field, 'index': i.text, 'rhs': right,
