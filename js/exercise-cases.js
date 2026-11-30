@@ -185,13 +185,8 @@
 
 	// ---- what the student reads, the Düğüm code and the program value of one input
 
-	var WORDS = {
-		emptyList: {tr: 'boş liste', en: 'empty list', de: 'leere Liste'},
-		emptyTree: {tr: 'boş ağaç', en: 'empty tree', de: 'leerer Baum'},
-		noCalls: {tr: 'çağrı yok', en: 'no calls', de: 'keine Aufrufe'},
-		node: {tr: 'düğüm', en: 'node', de: 'Knoten'}
-	};
-	function word(key, lang){ return WORDS[key][lang] || WORDS[key].en; }
+	// the words of show(lang) live in js/i18n.js (cx...), asked for in the language of the call
+	function word(key, lang){ return window.dsv.tIn('cx' + key.charAt(0).toUpperCase() + key.slice(1), lang); }
 
 	function listNodes(data){
 		var nodes = [], next = null;

@@ -616,3 +616,9 @@ body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
 .drawer.searching .drawer-chevron { visibility: hidden; }
 .drawer-group[hidden], .drawer-items a[hidden], .drawer-empty[hidden] { display: none; }
 .drawer-empty { margin: 8px 10px; color: var(--muted); font-size: 14px; }
+
+/* exercises: the counterexample search's loading screen over the code card and the drawing card */
+.card.viz { position: relative; }
+.ex-searching, .ex-searching-veil { position: absolute; inset: 0; z-index: 20; border-radius: inherit; background: color-mix(in srgb, var(--surface) 82%, transparent); }
+.ex-searching { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; text-align: center; font-size: 14px; color: var(--text); }
+.ex-searching progress { width: min(260px, 80%); accent-color: var(--accent); }

@@ -4,6 +4,7 @@
  *
  *   dsvCompare.shape(expression, expected)          -> 'list' | 'grid' | 'array' | 'value'
  *   dsvCompare.draw(shape, expected, actual, nonList) -> a div.ex-compare, or null when there is nothing to draw
+ *   dsvCompare.counterLabel(result)                -> "Counterexample: call" for a counterexample record, else null
  *
  * A list comes as walk()'s text ("4>3>2>1", "" for an empty list). Items are compared by position:
  * a different value is .diff on both sides, an item only the student has is .extra, an item only the
@@ -12,7 +13,7 @@
  */
 (function(){
 	var MAX_ITEMS = 50, MAX_GRID = 12;
-	function t(key){ return window.dsv ? window.dsv.t(key) : key; }
+	function t(key, vars){ return window.dsv ? window.dsv.t(key, vars) : key; }
 	function mk(tag, cls, text){
 		var e = document.createElement(tag);
 		if(cls) e.className = cls;
@@ -141,6 +142,14 @@
 		return item;
 	}
 
-	window.dsvCompare = {shape: shape, draw: draw};
+	// the one-line name of a counterexample record ({counter: true, label, shown}) in the interface language, the call
+	// as the student reads it; null for any other result
+	function counterLabel(r){
+		if(!r || r.counter !== true) return null;
+		var lang = window.dsv.settings.lang, shown = r.shown && typeof r.shown === 'object' ? r.shown[lang] : null;
+		return t('exCounterLabel', {call: typeof shown === 'string' && shown ? shown : String(r.label || '')});
+	}
+
+	window.dsvCompare = {shape: shape, draw: draw, counterLabel: counterLabel};
 	window.dsvAttemptView = attemptView;
 })();

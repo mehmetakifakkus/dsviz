@@ -846,3 +846,210 @@ test.describe('counterexamples: search', () => {
 		expect(r.found.error).not.toMatch(/__|[a-z]{6}_/);
 	});
 });
+
+test.describe('counterexamples: check', () => {
+	const PAL = { call: 'isPalindrome($s)', inputs: { s: { type: 'text', letters: 'ab', max: 6 } } };
+	const REV = { call: 'walk(reverse($l))', inputs: { l: { type: 'list', values: [1, 2], max: 3 } } };
+	const TRIE = { call: 'search($root, $w)', inputs: { root: { type: 'trie', words: ['ab', 'ba', 'abb', 'bab'], max: 4 }, w: { type: 'text', letters: 'ab', max: 3 } } };
+	const MID = { call: 'middle($l)', inputs: { l: { type: 'list', values: [1], max: 3 } } };
+	const TWO_PAIRS = 'function isPalindrome(s)\n{\n  var n = s.length\n  if(n < 2)\n  {\n    return true\n  }\n  if(s[0] != s[n - 1])\n  {\n    return false\n  }\n  if(s[1] != s[n - 2])\n  {\n    return false\n  }\n  return true\n}\n';
+	const lastRun = page => page.evaluate(() => window.dsvCasesLast);
+
+	// until the pages carry their own `cases` (Task 6) the tests put one into the page's JSON
+	async function withCases(page, file, cases) {
+		await page.route('**/' + file, async route => {
+			const res = await route.fetch();
+			const body = (await res.text()).replace('<script type="application/json" id="exercise">\n{', '<script type="application/json" id="exercise">\n{"cases": ' + JSON.stringify(cases) + ',');
+			await route.fulfill({ response: res, body });
+		});
+	}
+	async function open(page, file, cases, settings) {
+		await withCases(page, file, cases);
+		return openPage(page, file, settings);
+	}
+
+	test('a solution that passes every fixed test still fails on the counterexample, shown first', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		const first = page.locator('.ex-result li').first();
+		await expect(first).toContainText('Karşı örnek: isPalindrome("aaabaa") — beklenen false, senin sonucun true');
+		expect(await first.evaluate(e => e.textContent.startsWith('Karşı örnek: isPalindrome("aaabaa") — beklenen false, senin sonucun true'))).toBe(true);
+		await expect(page.locator('.ex-result li')).toHaveCount(1);
+		await expect(first.locator('.ex-compare')).toHaveCount(1);
+		expect((await progress(page))['exPalindrome.html']).toEqual({ done: false, attempts: 1 });
+		await expect(page.locator('.ex-status')).toHaveText('');
+		const run = await lastRun(page);
+		expect(run).toMatchObject({ stopped: 'done', skipped: 0 });
+		expect(run.found.call).toBe('isPalindrome("aaabaa")');
+		await expect(page.locator('.ex-history > summary')).toHaveText('Önceki denemelerim (1)');
+		await page.locator('.ex-history > summary').click();
+		await expect(page.locator('.ex-hist-item summary .ex-hist-issue').first()).toHaveText('Karşı örnek: isPalindrome("aaabaa")');
+		const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('dsv-attempts'))['exPalindrome.html'][0]);
+		expect(stored.kind).toBe('fail');
+		expect(stored.results[0]).toMatchObject({ counter: true, i: -1, label: 'isPalindrome("aaabaa")', expected: false, actual: true });
+		expect(stored.results[0].shown.en).toBe('isPalindrome("aaabaa")');
+		expect(JSON.stringify(stored)).not.toMatch(/build|load\b|d1/);
+		expect(problems).toEqual([]);
+	});
+
+	test('fixed failures come after the counterexample', async ({ page }) => {
+		const problems = await open(page, 'exReverse.html', REV);
+		await check(page);                                                  // the starter
+		const rows = page.locator('.ex-result li');
+		await expect(rows.first()).toContainText('Karşı örnek: reverse(1 → 2)');
+		expect(await rows.count()).toBeGreaterThan(1);
+		await expect(rows.nth(1)).toContainText('beklenen "4>3>2>1"');
+		expect(problems).toEqual([]);
+	});
+
+	test('in English the row and the history say Counterexample', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL, { lang: 'en' });
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		await expect(page.locator('.ex-result li').first()).toContainText('Counterexample: isPalindrome("aaabaa") — expected false, your result true');
+		await page.locator('.ex-history > summary').click();
+		await expect(page.locator('.ex-hist-issue').first()).toHaveText('Counterexample: isPalindrome("aaabaa")');
+		expect(problems).toEqual([]);
+	});
+
+	test('a block without the function: fixed failures and a counterexample row with the explained error', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, 'var z = 1\n');
+		await check(page);
+		const first = page.locator('.ex-result li').first();
+		await expect(first).toContainText('Karşı örnek: isPalindrome("');
+		await expect(first).toContainText('kodun bu girdide hata verdi');
+		await expect(first).toContainText('isPalindrome');
+		await expect(first.locator('.ex-compare')).toHaveCount(0);
+		expect(await page.locator('.ex-result li').count()).toBeGreaterThan(1);
+		expect((await progress(page))['exPalindrome.html'].attempts).toBe(1);
+		expect(problems).toEqual([]);
+	});
+
+	test('a student function or variable named like a helper still gets a normal result', async ({ page }) => {
+		const problems = await open(page, 'exReverse.html', REV);
+		const base = solutionOf('exReverse.html');
+		for (const extra of ['function walk(h)\n{\n  return 5\n}\n', 'var sequences = 1\nvar inputs = 2\nvar prefix = 3\nvar __a = 4\n']) {
+			await page.evaluate(() => { window.dsvCasesLast = 'old'; });
+			await setStudent(page, base + extra);
+			await check(page);
+			await expect(page.locator('.ex-result')).toBeVisible();
+			await expect.poll(() => lastRun(page).then(r => r !== 'old' && r && r.stopped)).toBe('done');
+			await expect(page.locator('.ex-check')).toBeEnabled();
+			expect((await lastRun(page)).found).toBeNull();
+		}
+		expect(problems).toEqual([]);
+	});
+
+	test('two checks in a row work (the trie page: the second does not run out of nodes)', async ({ page }) => {
+		const problems = await open(page, 'exTrieSearch.html', TRIE);
+		await setStudent(page, solutionOf('exTrieSearch.html'));
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toBeVisible();
+		await page.evaluate(() => { window.dsvCasesLast = 'old'; });
+		await check(page);
+		await expect.poll(() => lastRun(page).then(r => r !== 'old' && r && r.stopped)).toBe('done');
+		await expect(page.locator('.ex-result.ok')).toHaveText('Doğru! Alıştırma tamam.');
+		expect(problems).toEqual([]);
+	});
+
+	test('the example solution is correct and the search finds nothing', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, solutionOf('exPalindrome.html'));
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toHaveText('Doğru! Alıştırma tamam.');
+		expect(await lastRun(page)).toMatchObject({ found: null, stopped: 'done' });
+		expect((await progress(page))['exPalindrome.html']).toEqual({ done: true, attempts: 1 });
+		expect(problems).toEqual([]);
+	});
+
+	test('a search that stopped at its limit does not claim more than the fixed tests', async ({ page }) => {
+		await page.addInitScript(() => { window.dsvCasesOptions = { cases: 10 }; });
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, TWO_PAIRS);
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toHaveText('Doğru! Alıştırma tamam.');
+		expect(await lastRun(page)).toMatchObject({ found: null, stopped: 'limit', tried: 10 });
+		expect(problems).toEqual([]);
+	});
+
+	test('a failing hidden test skips the search', async ({ page }) => {
+		await page.route('**/exMiddle.html', async route => {      // the hidden test itself fails
+			const res = await route.fetch();
+			const body = (await res.text()).replace('\n "test":', '\n "cases": ' + JSON.stringify(MID) + ', "test": "var q = nothing\\n", "oldTest":');
+			await route.fulfill({ response: res, body });
+		});
+		const problems = await openPage(page, 'exMiddle.html');
+		await setStudent(page, solutionOf('exMiddle.html'));
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toContainText('Kontrol çalışırken kodun bir hata verdi');
+		await expect(page.locator('.ex-result')).not.toContainText('Karşı örnek');
+		expect(await lastRun(page)).toBeNull();
+		expect(problems).toEqual([]);
+	});
+
+	test('a page without cases behaves as before', async ({ page }) => {
+		const problems = await openPage(page, 'exLength.html');
+		await check(page);
+		await expect(page.locator('.ex-result.bad')).toBeVisible();
+		expect(await lastRun(page)).toBeNull();
+		expect(problems).toEqual([]);
+	});
+
+	test('while the search runs the loading screen counts, nothing can be clicked, and it goes with the result', async ({ page }) => {
+		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 30, cases: 60 }; });
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, solutionOf('exPalindrome.html'));
+		await check(page);
+		const screen = page.locator('.ex-searching');
+		await expect(screen).toBeVisible();
+		await expect(screen).toHaveAttribute('role', 'status');
+		await expect(screen).toHaveAttribute('aria-busy', 'true');
+		await expect(screen).toContainText('Karşı örnek aranıyor… ');
+		await expect(screen.locator('progress')).toHaveCount(1);
+		const tried = () => screen.textContent().then(t => Number(/… (\d+) \//.exec(t)[1])).catch(() => -1);
+		const a = await tried();
+		await expect.poll(tried).toBeGreaterThan(a);
+		await expect(page.locator('.ex-check')).toBeDisabled();
+		await expect(page.locator('button.dsv-run').nth(1).click({ trial: true, timeout: 500 })).rejects.toThrow();   // the screen swallows it
+		await page.evaluate(() => document.querySelectorAll('button.dsv-run')[1].click());                              // even a click that gets through starts nothing
+		await expect(page.locator('.ex-result.ok')).toBeVisible();
+		await expect(screen).toHaveCount(0);
+		await expect(page.locator('.ex-check')).toBeEnabled();
+		expect((await progress(page))['exPalindrome.html']).toEqual({ done: true, attempts: 1 });
+		expect(await lastRun(page)).toMatchObject({ stopped: 'limit', tried: 60 });
+		expect(problems).toEqual([]);
+	});
+
+	test('a search shorter than 300 ms never shows the loading screen', async ({ page }) => {
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, solutionOf('exPalindrome.html'));
+		await page.evaluate(() => {
+			window.__seen = 0;
+			new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && (n.matches('.ex-searching') || n.querySelector('.ex-searching'))) window.__seen++; })))
+				.observe(document.body, { childList: true, subtree: true });
+		});
+		await check(page);
+		await expect(page.locator('.ex-result.ok')).toBeVisible();
+		expect((await lastRun(page)).ms).toBeLessThan(300);
+		expect(await page.evaluate(() => window.__seen)).toBe(0);
+		expect(problems).toEqual([]);
+	});
+
+	test('a search ended by a program reset shows nothing and counts nothing', async ({ page }) => {
+		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 30 }; });
+		const problems = await open(page, 'exPalindrome.html', PAL);
+		await setStudent(page, solutionOf('exPalindrome.html'));
+		await check(page);
+		await expect(page.locator('.ex-searching')).toBeVisible();
+		await page.evaluate(() => window.dsvRunBlock(1));                    // the program is reset behind the search's back
+		await expect.poll(() => lastRun(page).then(r => r && r.stopped)).toBe('reset');
+		await expect(page.locator('.ex-searching')).toHaveCount(0);
+		await expect(page.locator('.ex-check')).toBeEnabled();
+		await expect(page.locator('.ex-result')).toBeHidden();
+		expect((await progress(page))['exPalindrome.html']).toBeUndefined();
+		expect(problems).toEqual([]);
+	});
+});
