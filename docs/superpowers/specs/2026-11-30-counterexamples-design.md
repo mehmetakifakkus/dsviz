@@ -27,7 +27,7 @@ Bugün her alıştırmada 3–6 sabit gizli test var; bunları tutturan ama gene
 - Doğru bir çözüme yanlış karşı örnek göstermek. Örnek çözümün kendisi ve her alıştırma için bilinen doğru çözümler arama boyunca hiç karşı örnek vermemeli.
 - Kontrolün hissedilir biçimde yavaşlaması ya da sekmenin donması (sınır: en çok 400 girdi ve yaklaşık 1 saniye; hangisi önce dolarsa).
 - Aramanın öğrencinin kendi çizimini, değişkenlerini ya da çıktı panelini bozması (mevcut "sessiz çalıştırma" kuralı).
-- Sabit gizli testlerin girdilerinin açığa çıkması (onlar gizli kalır; yalnızca aramanın bulduğu girdi gösterilir).
+- Gizli test kodunun açığa çıkması: `test` kodu (`build(4)`, `d1`, `load1()` gibi) ve hangi girdinin hangi gizli teste ait olduğu hiçbir yerde görünmez. Aramanın bulduğu girdi açıkça gösterilir; bu girdinin bir sabit testin girdisiyle aynı olması (boş liste, `""`, tek düğüm gibi en küçük girdiler kaçınılmaz olarak ortaktır) sorun değildir ve ayıklanmaz.
 
 ## Yaklaşımlar
 
@@ -60,7 +60,7 @@ Henüz değil.
 - Öğrencinin kodu o girdide hata verirse ya da sonsuz döngüye girerse: "Karşı örnek: `reverse(boş liste)` — kodun bu girdide hata verdi: <mevcut açıklamalı hata>".
 - Çizim mevcut `dsvCompare` ile (liste, dizi, tek değer).
 - **Bu girdide izle:** öğrencinin bloğunu yeniden çalıştırır, girdiyi kurar ve çağrıyı animasyonla çalıştırır (mevcut oynatıcı; adım adım, geri/ileri). Düzenleyicideki kod değişmez. Düğme, sayfa yeniden yüklenene ya da yeni bir kontrol yapılana kadar durur.
-- Deneme geçmişi: karşı örnek, diğer tutmayan beklentiler gibi kaydedilir (etiketi çağrı metni); geçmişten açılınca çizimi görünür. "Bu girdide izle" yalnızca son kontrolün sonucunda bulunur (geçmişteki eski kod için değil).
+- Deneme geçmişi: karşı örnek, sonuç listesinin **ilk** öğesi olarak kaydedilir (`counter: true` işaretiyle; etiketi dilden bağımsız çağrı metni, "Karşı örnek:" öneki gösterilirken arayüz dilinde eklenir); geçmiş özetinde ve öğretmenin listesinde "ilk sorun" olarak o görünür; geçmişten açılınca çizimi görünür. "Bu girdide izle" yalnızca son kontrolün sonucunda bulunur (geçmişteki eski kod için değil).
 - Sınıf: karşı örnek, sonuç listesinde bir satır olarak gider (bugünkü `{label, expected, actual, shape}` biçimi).
 
 ### Arama
@@ -131,7 +131,7 @@ Sınırların son değerleri kurucunun: toplam girdi sayısı 400'ü geçmeyecek
 
 - Motor PaperScript/ES5 (`js/linkedlist.js`); arama mantığı ayrı bir dosyada durur (`js/exercise-cases.js`, düz JS) ve motorla mevcut sessiz arayüzler üzerinden konuşur (`dsvRunQuiet`, `dsvEvalQuiet`, `dsvRunBlock`); gerekirse küçük ekler (ör. sessiz çalıştırmada adım sınırı).
 - Sessiz çalıştırmalar öğrencinin çizimini ve çıktısını değiştirmez (mevcut `quietly()`).
-- Mevcut 752 test geçmeye devam eder; mevcut sabit testler ve etiketleri değişmez.
+- Mevcut testler geçmeye devam eder; alıştırmaların sabit testleri ve etiketleri değişmez. Tek istisna: "ilk tutmayan satır şu sabit beklentidir" diye varsayan birkaç mevcut test (ör. `tests/exercise.spec.js`'te karşılaştırma çizimi, yığın başlangıç kodu ve geçmiş özeti testleri) yeni sıraya göre güncellenir, çünkü karşı örnek artık ilk satırdır.
 - Metinler tr/en/de (`js/i18n.js`).
 
 ## Testler
@@ -141,7 +141,7 @@ Sınırların son değerleri kurucunun: toplam girdi sayısı 400'ü geçmeyecek
 - Hata veren ve sonsuz döngüye giren öğrenci kodu karşı örnek olarak raporlanır; sekme donmaz.
 - Arama 400 girdi / ~1 sn sınırına uyar; kontrolden sonra sayfanın kendi çizimi aynıdır.
 - "Bu girdide izle": animasyon adımları oluşur, çizimde girdi görünür, düzenleyicideki kod değişmez.
-- Deneme geçmişi ve sınıf gönderimi karşı örneği içerir; sabit testlerin girdileri hiçbir yerde görünmez.
+- Deneme geçmişi ve sınıf gönderimi karşı örneği içerir; gizli test kodu (`build`, `load1`, `d1`…) hiçbir yerde görünmez (mevcut gizlilik testinin biçimi).
 - Belirlenimcilik: aynı kod iki kontrolde aynı karşı örneği verir.
 
 ## Kurucuya bırakılanlar
@@ -161,3 +161,5 @@ Sınırların son değerleri kurucunun: toplam girdi sayısı 400'ü geçmeyecek
 5. Örnek çözümün hata verdiği girdi atlanır.
 6. "Bu girdide izle" düğmesi eklenir; yalnızca son kontrolde.
 7. Pascal ve ızgarada yol sayısı kapsam dışı.
+8. Aramanın gösterdiği girdi bir sabit testin girdisiyle aynı olabilir; ayıklanmaz. Gizli kalan şey gizli test kodu ve etiket–girdi eşleşmesidir.
+9. Karşı örnek kayıtta da ilk öğedir (geçmiş özeti ve öğretmen listesi onu gösterir); buna dayanan birkaç mevcut test güncellenir.
