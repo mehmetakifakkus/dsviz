@@ -53,7 +53,7 @@ function currentFrame(){
 	return frames.length ? frames[frames.length - 1] : null;
 }
 
-function evalExpr(code){
+function evalExpr(code, raw){   // raw: a JavaScript string stays a string (print), not a text
 	code = String(code);
 	var compiled = compiledExpressions[code];
 	if(!compiled) // the newline keeps a trailing // comment from swallowing the ')'
@@ -65,7 +65,7 @@ function evalExpr(code){
 	finally { evaluating = outer; }
 	if(typeof value === 'number' && value !== value && /-\s*"[^"\\]"|"[^"\\]"\s*-/.test(code)) // s[i] - "a": NaN
 		throw ownError(currentLine, 'eCharQuotes');
-	return kept(value);
+	return raw ? value : kept(value);
 }
 
 // var x = ... (declare) creates a local inside a function; x = ... changes the local if
@@ -372,6 +372,7 @@ function matrixRow(m, r){
 // so == compares letters by identity; in arithmetic and < it is its character code (s[i] - 'a' is its
 // place in the alphabet), next to a string (k + c, print) it is the character itself.
 var TEXT_MAX = 40;
+var INDEX_LIKE = /^(null|undefined|NaN|true|false|-?Infinity|[^]|"[^"]*")$/;   // s[null], s[x] with x undefined, s['a']: not a place in the text (the engine's own fields are longer words)
 var letters = Object.create(null);
 
 function Char(ch){
@@ -409,6 +410,8 @@ function makeText(value){
 				cellReads.push({text: proxy, index: i});
 				return charOf(value.charAt(i));
 			}
+			if(typeof prop === 'string' && evaluating && INDEX_LIKE.test(prop))
+				throw ownError(currentLine, 'eTextIndex', {i: prop, n: value.length, last: value.length - 1});   // s[null], s[x] with x undefined
 			return target[prop];
 		},
 		set: function(target, prop, v){
@@ -433,12 +436,15 @@ window.__chr = function(ch){ return charOf(ch); };
 window.dsvFormat = function(v){ return formatValue(v); };   // the command prompt shows values the way the panel does
 window.__code = function(ch){ return ch.charCodeAt(0); };
 window.__toChar = function(n){
+	if(typeof n === 'string' || isText(n) || isChar(n))   // char(c + 1): c + 1 joined a letter and a number
+		throw ownError(currentLine, 'eCharNumber', {value: formatValue(isText(n) || isChar(n) ? n : makeText(n))});
 	var code = Number(n);
 	if(!(code >= 97 && code <= 122 && code % 1 === 0))
 		throw ownError(currentLine, 'eLetterRange', {value: formatValue(n)});
 	return charOf(String.fromCharCode(code));
 };
 // a == b: like JavaScript's ==, but two whole texts are not compared (Java would need equals)
+window.__trieArgs = function(){ throw ownError(currentLine, 'eTrieArgs'); };
 window.__eq = function(a, b){
 	var whole = function(x){ return isText(x) || isChar(x) || typeof x === 'string'; };
 	if((isText(a) && whole(b)) || (isText(b) && whole(a)))
@@ -475,16 +481,16 @@ function TrieNode(){
 	var self = this;
 	this.children = window.Proxy ? new Proxy(raw, {
 		get: function(target, prop){
-			if(typeof prop === 'string' && prop !== 'length' && !(prop in Array.prototype) && !/^-?\d+(\.\d+)?$/.test(prop) && evaluating)
-				throw ownError(currentLine, 'eTrieLetter', {value: formatValue(prop.length === 1 ? charOf(prop) : prop)});   // children['c']: the letter, not its place
+			if(typeof prop === 'string' && evaluating && !/^-?\d+(\.\d+)?$/.test(prop) && (INDEX_LIKE.test(prop) || /^[a-z]+$/.test(prop) && !(prop in Array.prototype) && prop !== 'length' && prop !== 'raw' && prop !== 'visual'))
+				throw ownError(currentLine, 'eTrieLetter', trieNames({value: formatValue(prop.length === 1 ? charOf(prop) : prop)}));   // children['c']: the letter, not its place
 			if(typeof prop === 'string' && /^-?\d+(\.\d+)?$/.test(prop)){
 				if(!validIndex(Number(prop), 26))
-					throw ownError(currentLine, 'eTrieIndex', {name: (self.shownName || 'p') + '.children', i: prop});
+					throw ownError(currentLine, 'eTrieIndex', trieNames({name: fieldName('children'), i: prop}));
 				cellReads.push({trie: self, index: Number(prop)});
 			}
 			return target[prop];
 		},
-		set: function(){ throw ownError(currentLine, 'eTrieField', {field: 'children'}); }
+		set: function(){ throw ownError(currentLine, 'eTrieField', trieNames({field: fieldName('children')})); }
 	}) : raw;
 	// the drawing's copy
 	this.shown = false;
@@ -494,6 +500,12 @@ function TrieNode(){
 }
 window.TrieNode = TrieNode;
 function isTrieNode(v){ return !!(v && v.dsvTrie); }
+// the names of a trie node's fields in the chosen code language (çocuklar, kelimeSonu in Turkish code), for the messages
+function trieNames(vars){
+	vars.children = fieldName('children');
+	vars.isEnd = fieldName('isEnd');
+	return vars;
+}
 
 // the letters from the root to this node ("ca"), as the program has linked them
 function trieWord(n){
@@ -527,7 +539,7 @@ function trieReaches(from, to){
 }
 // reading a field a node does not have in the program's code: a trie node has no data or next, a list node no children
 function wrongFieldRead(field){
-	return { get: function(){ if(evaluating) throw ownError(currentLine, 'eTrieField', {field: field}); return undefined; }, configurable: true };
+	return { get: function(){ if(evaluating) throw ownError(currentLine, 'eTrieField', trieNames({field: fieldName(field)})); return undefined; }, configurable: true };
 }
 ['data', 'next', 'prev', 'left', 'right', 'height'].forEach(function(f){ Object.defineProperty(TrieNode.prototype, f, wrongFieldRead(f)); });
 ['children', 'isEnd'].forEach(function(f){ Object.defineProperty(Node.prototype, f, wrongFieldRead(f)); });
@@ -584,34 +596,72 @@ function triePointers(){
 	});
 	return out;
 }
+// the trie nodes some variable reaches (any call's, or a global): the others are cut off and drawn as lost
+function trieReached(){
+	var holders = [], seen = {};
+	Object.keys(shownNumbers).forEach(function(name){ if(isTrieNode(shownNumbers[name])) holders.push(shownNumbers[name]); });
+	visualFrames.forEach(function(f){ f.order.forEach(function(name){ var v = f.vars[name] && f.vars[name].raw; if(isTrieNode(v)) holders.push(v); }); });
+	(function visit(list){
+		list.forEach(function(n){
+			if(!n || seen[n.id]) return;
+			seen[n.id] = true;
+			visit(n.shownChildren);
+		});
+	})(holders);
+	return seen;
+}
+var trieDrawn = {letters: [], labelLeft: Infinity};
 function drawTrie(top, items){
-	var t = trieLayout();
-	if(!t) return;
-	t.order.forEach(function(id){
-		var p = t.place[id], n = p.node, at = triePoint(p, top);
+	var lay = trieLayout();
+	trieDrawn = {letters: [], labelLeft: Infinity};
+	if(!lay) return;
+	var reached = trieReached(), lostItems = [];
+	var add = function(id, item){ if(reached[id]) items.push(item); else lostItems.push(item); };
+	lay.order.forEach(function(id){
+		var p = lay.place[id], n = p.node, at = triePoint(p, top);
 		n.shownChildren.forEach(function(c, k){
-			if(!c || !t.place[c.id]) return;
-			var to = triePoint(t.place[c.id], top), dir = (to - at).normalize();
+			if(!c || !lay.place[c.id]) return;
+			var to = triePoint(lay.place[c.id], top), dir = (to - at).normalize();
 			var hot = trieFocus.link === n.id + ':' + k, read = trieFocus.reads.indexOf(n.id + ':' + k) >= 0;
-			items.push(new Path.Line({ from: at + dir * TRIE_R, to: to - dir * TRIE_R, strokeColor: hot ? PAL.changed : read ? PAL.named : PAL.stroke, strokeWidth: hot || read ? 3 : 2 }));
-			var mid = (at + to) / 2;
-			items.push(new Path.Circle({ center: mid, radius: 8, fillColor: PAL.node }));
-			items.push(new PointText({ point: mid + [0, 4.5], justification: 'center', fontSize: 13+'px', fontWeight: 'bold', fillColor: PAL.text, content: String.fromCharCode(97 + k) }));
+			add(c.id, new Path.Line({ from: at + dir * TRIE_R, to: to - dir * TRIE_R, strokeColor: hot ? PAL.changed : read ? PAL.named : PAL.stroke, strokeWidth: hot || read ? 3 : 2 }));
+			var mid = at + (to - at) * 0.62;   // nearer the child: the letters of many children stay apart
+			add(c.id, new Path.Circle({ center: mid, radius: 8, fillColor: PAL.node }));
+			add(c.id, new PointText({ point: mid + [0, 4.5], justification: 'center', fontSize: 13+'px', fontWeight: 'bold', fillColor: PAL.text, content: String.fromCharCode(97 + k) }));
+			trieDrawn.letters.push({letter: String.fromCharCode(97 + k), x: mid.x, y: mid.y, depth: lay.place[c.id].depth});
 		});
 	});
-	t.order.forEach(function(id){
-		var n = t.place[id].node, at = triePoint(t.place[id], top), made = trieFocus.made === n.id;
+	lay.order.forEach(function(id){
+		var n = lay.place[id].node, at = triePoint(lay.place[id], top), made = trieFocus.made === n.id;
 		if(n.shownEnd)
-			items.push(new Path.Circle({ center: at, radius: TRIE_R + 4, strokeColor: trieFocus.end === n.id ? PAL.changed : PAL.stroke, strokeWidth: trieFocus.end === n.id ? 3 : 2 }));
-		items.push(new Path.Circle({ center: at, radius: TRIE_R, fillColor: PAL.node, strokeColor: made ? PAL.changed : PAL.stroke, strokeWidth: made ? 3 : 2 }));
+			add(n.id, new Path.Circle({ center: at, radius: TRIE_R + 4, strokeColor: trieFocus.end === n.id ? PAL.changed : PAL.stroke, strokeWidth: trieFocus.end === n.id ? 3 : 2 }));
+		add(n.id, new Path.Circle({ center: at, radius: TRIE_R, fillColor: PAL.node, strokeColor: made ? PAL.changed : PAL.stroke, strokeWidth: made ? 3 : 2, dashArray: reached[n.id] ? null : [5, 4] }));
 	});
+	if(lostItems.length){ // a part no variable reaches any more: faded, with a note under its top node
+		var lostGroup = new Group(lostItems);
+		lostGroup.opacity = LOST_OPACITY;
+		items.push(lostGroup);
+		lay.order.forEach(function(id){
+			var p = lay.place[id];
+			if(!reached[id] && p.depth === 0){   // the top of a cut-off part
+				var at = triePoint(p, top);
+				items.push(new PointText({ point: at + [0, -TRIE_R - 8], justification: 'center', fontSize: 12+'px', fillColor: PAL.pointer, content: t(lostText('unreachable')) }));
+			}
+		});
+	}
 	var byNode = {};
-	triePointers().forEach(function(ptr){ if(t.place[ptr.node.id]) (byNode[ptr.node.id] = byNode[ptr.node.id] || []).push(ptr.name); });
+	triePointers().forEach(function(ptr){ if(lay.place[ptr.node.id]) (byNode[ptr.node.id] = byNode[ptr.node.id] || []).push(ptr.name); });
 	Object.keys(byNode).forEach(function(id){
-		var at = triePoint(t.place[id], top);
-		items.push(new Path.Line({ from: at + [-TRIE_R - 16, -TRIE_R - 12], to: at + [-TRIE_R + 2, -TRIE_R + 2], strokeColor: PAL.pointer, strokeWidth: 2 }));
-		items.push(arrowTip(at + [-TRIE_R + 2, -TRIE_R + 2], 45, PAL.pointer));
-		items.push(new PointText({ point: at + [-TRIE_R - 18, -TRIE_R - 16], justification: 'right', fontSize: 15+'px', fillColor: PAL.pointer, content: byNode[id].join(', ') }));
+		var at = triePoint(lay.place[id], top);
+		var label = new PointText({ point: at + [-TRIE_R - 18, -TRIE_R - 16], justification: 'right', fontSize: 15+'px', fillColor: PAL.pointer, content: byNode[id].join(', ') });
+		var side = label.bounds.left < 2 ? 1 : -1;   // no room on the left: the arrow and the names go to the right of the node
+		if(side > 0){
+			label.justification = 'left';
+			label.point = at + [TRIE_R + 18, -TRIE_R - 16];
+		}
+		items.push(new Path.Line({ from: at + [side * (TRIE_R + 16), -TRIE_R - 12], to: at + [side * (TRIE_R - 2), -TRIE_R + 2], strokeColor: PAL.pointer, strokeWidth: 2 }));
+		items.push(arrowTip(at + [side * (TRIE_R - 2), -TRIE_R + 2], side > 0 ? 135 : 45, PAL.pointer));
+		trieDrawn.labelLeft = Math.min(trieDrawn.labelLeft, label.bounds.left);
+		items.push(label);
 	});
 }
 function trieState(){
@@ -625,7 +675,8 @@ function trieState(){
 	return {state: {nodes: bfs.map(function(p){ return p.path; }),
 	                ends: paths.filter(function(p){ return p.node.shownEnd; }).map(function(p){ return p.path; }).sort(),
 	                pointers: pointers,
-	                focus: trieFocus.made && t.place[trieFocus.made] ? t.place[trieFocus.made].path : null}, x: x};
+	                focus: trieFocus.made && t.place[trieFocus.made] ? t.place[trieFocus.made].path : null,
+	                lost: (function(){ var r = trieReached(); return paths.filter(function(p){ return !r[p.node.id]; }).length; })()}, x: x};
 }
 
 
@@ -2518,7 +2569,7 @@ function showNarration(text, warning){
 function describe(line, res, removed){
 	var name = '`' + line.lhs + '`';
 	var pointsTo = function(v){ return v === null ? t('nPointsNull', {name: name}) : t('nPointsTo', {name: name, node: nodeLabel(v)}); };
-	var cond = writtenCode(line.source || line.text).trim();
+	var cond = textCalls(writtenCode(line.source || line.text).trim(), window.dsvCodeLang);   // s.charAt(i) in Java: the texts are known now, not when the step is shown
 
 	switch(line.type){
 	case 'declaration':
@@ -2962,6 +3013,35 @@ window['tamBöl'] = function(a, b){
 // (`var x = ...`) becomes auto x = ... in C++; an array has its own form in C++ and Java.
 var CODE_EXAMPLES = {'var t = new Array(n)': {cpp: 'int t[n]', java: 'int[] t = new int[n]'},
                      'var g = new Array(3, 4)': {cpp: 'int g[3][4]', java: 'int[][] g = new int[3][4]'}};
+// s[i] -> s.charAt(i) (Java) and s.length -> s.length() (C++, Java) for the variables that hold a text now
+function textCalls(piece, id){
+	if(id !== 'cpp' && id !== 'java')
+		return piece;
+	var isTextName = function(name){
+		var frame = currentFrame();
+		var v = frame && Object.prototype.hasOwnProperty.call(frame.vars, name) ? frame.vars[name] : window[name];
+		return isText(v);
+	};
+	piece = piece.replace(new RegExp('(' + NAME_RE + ')\\.length\\b(?!\\s*\\()', 'g'), function(m, name){ return isTextName(name) ? name + '.length()' : m; });
+	if(id !== 'java')
+		return piece;
+	var re = new RegExp('(' + NAME_RE + ')\\s*\\[', 'g'), m, out = '', i = 0;
+	while((m = re.exec(piece))){
+		var open = m.index + m[0].length - 1, depth = 0, end = -1;
+		for(var j = open; j < piece.length; j = j + 1){
+			if(piece.charAt(j) === '[') depth = depth + 1;
+			else if(piece.charAt(j) === ']'){ depth = depth - 1; if(depth === 0){ end = j; break; } }
+		}
+		if(end < 0) break;
+		if(m.index > 0 && /[A-Za-z0-9_.şğçöüıŞĞÇÖÜİ]/.test(piece.charAt(m.index - 1))) continue;
+		if(!isTextName(m[1])) continue;
+		out += piece.slice(i, m.index) + m[1] + '.charAt(' + textCalls(piece.slice(open + 1, end), id) + ')';
+		i = end + 1;
+		re.lastIndex = end + 1;
+	}
+	return out + piece.slice(i);
+}
+
 function codePieces(text){
 	var lang = codeLangInfo(), id = window.dsvCodeLang;
 	return String(text).replace(/`([^`\n]*)`/g, function(m, piece){
@@ -2971,7 +3051,7 @@ function codePieces(text){
 			return CODE_EXAMPLES[piece][id];
 		if(id === 'cpp' && /^\.\w/.test(piece))
 			return '->' + piece.slice(1);                         // the field of a pointer
-		var shown = lang.display(piece);
+		var shown = lang.display(textCalls(piece, id));
 		if(/^var\s/.test(piece) && (id === 'cpp' || id === 'java'))
 			shown = (id === 'cpp' ? 'auto ' : 'var ') + shown;    // display leaves the var out
 		return shown;
@@ -3060,6 +3140,8 @@ function processOneItem(item){
 	{
 		item['#evaluation']++;
 
+		if(item.rhs.type == 'trie node' && item.rhs.args)
+			throw ownError(item.lineNumber, 'eTrieArgs');
 		var value = item.rhs.type == 'trie node' ? new TrieNode()   //  root = new TrieNode()
 			: item.rhs.type == 'node'   //  x = new? Node(2)  /  Node(i)
 			? makeNode(item.rhs)
@@ -3088,7 +3170,7 @@ function processOneItem(item){
 	{
 		var resu = '';
 		for(var i=0; i < item.list.length; i++)
-			resu += item.list[i].subtype == 'var' ? printedValue(evalExpr(item.list[i].text)) : item.list[i].text;
+			resu += item.list[i].subtype == 'var' ? printedValue(evalExpr(item.list[i].text, true)) : item.list[i].text;
 		printLog.push(resu);
 
 		drawGraphics(item, resu);
@@ -3104,13 +3186,23 @@ function processOneItem(item){
 		var newNode = null;
 		var oldData = isNode(target) ? target.data : undefined; // the narration names the node by its value before the change
 
+		if(item.rhs.type == 'trie node')
+		{
+			if(item.rhs.args) throw ownError(item.lineNumber, 'eTrieArgs');
+			checkField(target, last.slice(1), new TrieNode());
+		}
 		if(item.rhs.type == 'node')
 		{
 			newNode = makeNode(item.rhs);
+			checkField(target, last.slice(1), newNode);
 			target[last.slice(1)] = newNode;
 		}
 		else
-			target[last.slice(1)] = storable(evalExpr(rhsCode(item.rhs)));
+		{
+			var newValue = storable(evalExpr(rhsCode(item.rhs)));
+			checkField(target, last.slice(1), newValue);
+			target[last.slice(1)] = newValue;
+		}
 
 		drawGraphics(item, {target: target, prop: last, value: target[last.slice(1)], newNode: newNode, oldData: oldData});
 	}
@@ -3135,6 +3227,8 @@ function processOneItem(item){
 			cellValue = cellNode = makeNode(item.rhs);
 		else
 			cellValue = storable(evalExpr(rhsCode(item.rhs)));
+		if((item.rhs && item.rhs.type == 'trie node') || isTrieNode(cellValue))
+			throw ownError(item.lineNumber, 'eTrieInList');
 		arr[index] = cellValue;
 		if(!arr.visual.kind && cellValue !== null && cellValue !== undefined)
 			arr.visual.kind = isNode(cellValue) ? 'buckets' : 'row'; // decides how it is drawn
@@ -3152,19 +3246,21 @@ function processOneItem(item){
 			throw ownError(item.lineNumber, 'eNullWrite', {field: item.field});
 		checkField(holder, item.field);
 		if(!isTrieNode(holder) || item.field !== 'children')
-			throw ownError(item.lineNumber, 'eTrieField', {field: item.field});
+			throw ownError(item.lineNumber, 'eTrieField', trieNames({field: fieldName(item.field)}));
 		var k = evalExpr(item.index);
 		if(!validIndex(k, 26))
-			throw ownError(item.lineNumber, 'eTrieIndex', {name: item.target + '.children', i: formatValue(k)});
+			throw ownError(item.lineNumber, 'eTrieIndex', trieNames({name: item.target + '.' + fieldName('children'), i: formatValue(k)}));
+		if(item.rhs && item.rhs.type == 'trie node' && item.rhs.args)
+			throw ownError(item.lineNumber, 'eTrieArgs');
 		var child = item.rhs && item.rhs.type == 'trie node' ? new TrieNode() : item.rhs && item.rhs.type == 'node' ? makeNode(item.rhs) : evalExpr(item.rhs);
 		if(child === undefined) child = null;
 		if(child !== null && !isTrieNode(child))
-			throw ownError(item.lineNumber, 'eTrieChild', {value: formatValue(child)});
+			throw ownError(item.lineNumber, 'eTrieChild', trieNames({value: formatValue(child)}));
 		if(child && trieReaches(child, holder))
 			throw ownError(item.lineNumber, 'eTrieCycle');
 		var before = holder.raw[k];
 		holder.raw[k] = child;
-		if(child && !child.parentNode){ child.parentNode = holder; child.letter = k; }
+		if(child){ child.parentNode = holder; child.letter = k; }   // its word follows the place it was linked last
 
 		drawGraphics(item, {target: holder, index: k, value: child, old: before, isNew: !!(item.rhs && item.rhs.type == 'trie node')});
 	}
@@ -3185,6 +3281,8 @@ function processOneItem(item){
 			mvalue = mnode = makeNode(item.rhs);
 		else
 			mvalue = storable(evalExpr(rhsCode(item.rhs)));
+		if((item.rhs && item.rhs.type == 'trie node') || isTrieNode(mvalue))
+			throw ownError(item.lineNumber, 'eTrieInList');
 		mat.raw[mrow][mcol] = mvalue;
 
 		drawGraphics(item, {array: mat, row: mrow, col: mcol, index: mrow * mv.cols + mcol, value: mvalue, newNode: mnode});
@@ -3211,7 +3309,9 @@ function processOneItem(item){
 		checkField(targetLeft, lastLeft.slice(1));
 
 		var oldDataLeft = isNode(targetLeft) ? targetLeft.data : undefined;
-		targetLeft[lastLeft.slice(1)] = storable(evalExpr(item.rhs + propertyPath(item.propertyRight)));
+		var newLeft = storable(evalExpr(item.rhs + propertyPath(item.propertyRight)));
+		checkField(targetLeft, lastLeft.slice(1), newLeft);
+		targetLeft[lastLeft.slice(1)] = newLeft;
 
 		drawGraphics(item, {target: targetLeft, prop: lastLeft, value: targetLeft[lastLeft.slice(1)], oldData: oldDataLeft});
 	}
@@ -3238,11 +3338,19 @@ function processOneItem(item){
 }
 
 // a field that the node does not have: a trie node has children and isEnd, a list or tree node the others
-function checkField(target, field){
+function checkField(target, field, value){
 	if(isTrieNode(target) && !TRIE_FIELDS[field])
-		throw ownError(currentLine, 'eTrieField', {field: field});
+		throw ownError(currentLine, 'eTrieField', trieNames({field: fieldName(field)}));
 	if(isNode(target) && TRIE_FIELDS[field])
-		throw ownError(currentLine, 'eTrieField', {field: field});
+		throw ownError(currentLine, 'eTrieField', trieNames({field: fieldName(field)}));
+	if(arguments.length < 3)
+		return;
+	if(isTrieNode(target) && field === 'children')                 // root.children = null
+		throw ownError(currentLine, 'eTrieChildrenWhole', trieNames({}));
+	if(isTrieNode(target) && field === 'isEnd' && value !== true && value !== false)
+		throw ownError(currentLine, 'eTrieEndBool', trieNames({value: formatValue(value)}));
+	if(isTrieNode(value) && !isTrieNode(target))                   // n.next = new TrieNode()
+		throw ownError(currentLine, 'eTrieInList');
 }
 
 //////////////////////////////////////  Functions  /////////////////////////////////////////
@@ -3696,6 +3804,8 @@ window.dsvState = function(){
 		drawingTop: ROW_Y0 + topOffset(),
 		trie: trieState().state,
 		trieX: trieState().x,
+		trieLetters: trieDrawn.letters,
+		trieLabelLeft: trieDrawn.labelLeft === Infinity ? 999 : trieDrawn.labelLeft,
 		texts: textStrips().map(function(strip){ return {name: strip.name, value: strip.value, reads: stripReads(strip), markers: stripMarkers(strip)}; }),
 		bands: (function(){ var top = ROW_TOP; return layoutArrays().map(function(a){ var b = [a.visual.name, top, rowBand(a)]; top = top + rowBand(a); return b; }); })(),
 		heights: allNodes.filter(function(n){ return n.shown && n.shownHeight !== undefined; }).map(function(n){ return [n.shownData, n.shownHeight]; }),

@@ -1503,3 +1503,56 @@ test('a global trie pointer set to null leaves the node it pointed to', async ({
 	expect(s.trie.pointers).toEqual({ root: '' });
 	expect(problems).toEqual([]);
 });
+
+test.describe('small fixes', () => {
+	const state = page => page.evaluate(() => window.dsvState());
+
+	test('the Java narration reads a letter with charAt', async ({ page }) => {
+		const problems = await openPage(page, 'palindrome.html', { codeLang: 'java' });
+		await runBlock(page, 0);
+		await runBlock(page, 1);
+		const max = await page.locator('.dsv-timeline').evaluate(el => Number(el.max));
+		let seen = '';
+		for (let step = 1; step <= max && !seen; step++) {
+			await page.locator('.dsv-timeline').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input')); }, step);
+			const text = await page.locator('#narration').textContent();
+			if (/charAt/.test(text)) seen = text;
+		}
+		expect(seen).toContain('s.charAt(left) != s.charAt(right)');
+		expect(problems).toEqual([]);
+	});
+
+	test('trie messages use the field names of Turkish code', async ({ page }) => {
+		const problems = await openPage(page, 'index.html', { codeLang: 'turkce' });
+		await runCode(page, 'değişken root = yeni TrieDüğümü()\nroot.next = boş\n');
+		const out = await page.locator('#output').textContent();
+		expect(out).toContain('çocuklar');
+		expect(out).toContain('kelimeSonu');
+		expect(out).not.toContain('isEnd');
+		expect(problems).toEqual([]);
+	});
+
+	test('a moved trie node is named by its new place', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var root = new TrieNode()\nvar q = new TrieNode()\nroot.children[0] = q\nroot.children[0] = null\nroot.children[1] = q\nq.isEnd = true\n');
+		await expect(page.locator('#narration')).toContainText("'b'");
+		expect(problems).toEqual([]);
+	});
+
+	test('a cut-off part of a trie that no variable reaches is drawn as lost', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var root = new TrieNode()\nroot.children[0] = new TrieNode()\nroot.children[0].children[1] = new TrieNode()\nroot.children[0] = null\n');
+		expect((await state(page)).trie.lost).toBe(2);
+		expect(problems).toEqual([]);
+	});
+
+	test('the letters of many children stay apart, pointer names stay on the canvas', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, 'var root = new TrieNode()\nfor(var i = 0; i < 9; i++)\n{\n  root.children[i] = new TrieNode()\n}\nvar start = root.children[0]\nvar p = root.children[0]\nvar longname = root.children[0]\n');
+		const s = await state(page);
+		const xs = s.trieLetters.filter(l => l.depth === 1).map(l => l.x).sort((a, b) => a - b);
+		for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(16);
+		expect(s.trieLabelLeft).toBeGreaterThanOrEqual(0);
+		expect(problems).toEqual([]);
+	});
+});

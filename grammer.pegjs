@@ -65,6 +65,17 @@
     return true;
   }
 
+  // p.children[k] (a field, then an index) or root.children[0].isEnd (an index, then a field): a chain the
+  // plain field rules do not cover; it starts with a field and has an index
+  function chainOk(parts) {
+    var n = parts.length, hasIndex = parts.some(function(p) { return p.index !== undefined; });
+    if (!parts[0].field || !hasIndex) return false;
+    return parts[n - 1].index !== undefined ? n >= 2 && parts[n - 2].field !== undefined : true;
+  }
+  function chainText(parts) {
+    return parts.map(function(p) { return p.field !== undefined ? '.' + p.field : '[' + p.index + ']'; }).join('');
+  }
+
   // a statement may stand for several (var a = 1, b = 2): such lists are spread out
   function flat(list) {
     var out = [];
@@ -210,7 +221,7 @@ block_item
 	/ object_statement	
 	/ Object_Constructor
 	/ free_item
-	/ field_index_assignment
+	/ chain_assignment
 	/ matrix_assignment
 	/ index_assignment
 		
@@ -323,33 +334,42 @@ index_access
 
 // new TrieNode(): a node of a trie, with 26 empty children and isEnd false
 trie_constructor
- = _ 'new'? _ 'TrieNode' !idChar _ '(' _ ')' _ comment? _ &nl {
-	return {'type': 'trie node', 'lineNumber': location().start.line};
+ = _ 'new'? _ 'TrieNode' !idChar _ '(' _ a:expression_statement? _ ')' _ comment? _ &nl {
+	return {'type': 'trie node', 'args': a ? a.text : null, 'lineNumber': location().start.line};
  }
 
 // p.children[k], root.children[w[i] - 'a'].isEnd: a cell of a field that is an array (a trie node's children)
 field_index_access
- = name ('.' name)+ _ '[' _ expression_statement _ ']' ('.' name)* { return text(); }
+ = name ('.' name)+ (_ '[' _ expression_statement _ ']' ('.' name)*)+ { return jsText(text()); }
 
-// p.children[k] = new TrieNode() / null / q
-field_index_assignment
- = _ v:name prop:('.' n:name { return n; })+ _ '[' _ i:expression_statement _ ']' _ '=' !'=' _ right:(t:trie_constructor { return t; } / o:Object_Constructor { return o; } / e:expression_statement { return e.text.trim(); }) _ nl {
-	var target = [v].concat(prop.slice(0, -1)).join('.'), field = prop[prop.length - 1];
-	var rhsText = typeof right === 'string' ? right : 'new TrieNode()';
-	return {'type': 'field index assignment', '#evaluation': 0, 'target': target, 'field': field, 'index': i.text, 'rhs': right,
-	        'text': target + '.' + field + '[' + i.text + '] = ' + rhsText, 'lineNumber': location().start.line};
+// p.children[k] = new TrieNode() / null / q, root.children[0].children[1] = ..., root.children[0].isEnd = true:
+// an assignment through a field that is an array (a trie node's children)
+chain_assignment
+ = _ v:name parts:chain_part+ &{ return chainOk(parts); } _ '=' !'=' _ right:(t:trie_constructor { return t; } / o:Object_Constructor { return o; } / e:expression_statement { return e.text.trim(); }) _ nl {
+	var line = location().start.line, n = parts.length, last = parts[n - 1];
+	var rhsText = typeof right === 'string' ? right : right.type == 'trie node' ? 'new TrieNode()' : nodeText(right);
+	if (last.index !== undefined) {
+		var target = v + chainText(parts.slice(0, n - 2)), field = parts[n - 2].field;
+		return {'type': 'field index assignment', '#evaluation': 0, 'target': target, 'field': field, 'index': last.index, 'rhs': right,
+		        'text': target + '.' + field + '[' + last.index + '] = ' + rhsText, 'lineNumber': line};
+	}
+	return {'type': 'object property left', '#evaluation': 0, 'lhs': v + chainText(parts.slice(0, n - 1)), 'property': [['.', last.field]], 'rhs': right, 'lineNumber': line};
  }
+
+chain_part
+ = '.' n:name { return {field: n}; }
+ / _ '[' _ i:expression_statement _ ']' { return {index: i.text}; }
 
 // g[i][j] = v: a cell of a matrix (new Array(3, 4))
 matrix_assignment
- = _ a:name _ '[' _ r:expression_statement _ ']' _ '[' _ c:expression_statement _ ']' _ '=' !'=' _ right:(Object_Constructor / e:expression_statement { return e.text.trim(); }) _ nl {
+ = _ a:name _ '[' _ r:expression_statement _ ']' _ '[' _ c:expression_statement _ ']' _ '=' !'=' _ right:(trie_constructor / Object_Constructor / e:expression_statement { return e.text.trim(); }) _ nl {
 	return {'type': 'matrix assignment', '#evaluation': 0, 'array': a, 'row': r.text, 'col': c.text, 'rhs': right,
 	        'text': a + '[' + r.text + '][' + c.text + '] = ' + (typeof right === 'string' ? right : nodeText(right)), 'lineNumber': location().start.line};
  }
 
 // table[k] = n   /   table[k] = p.next   /   table[k] = new Node(5)
 index_assignment
- = _ a:name _ '[' _ i:expression_statement _ ']' _ '=' !'=' _ right:(Object_Constructor / e:expression_statement { return e.text.trim(); }) _ nl {
+ = _ a:name _ '[' _ i:expression_statement _ ']' _ '=' !'=' _ right:(trie_constructor / Object_Constructor / e:expression_statement { return e.text.trim(); }) _ nl {
 	return {'type': 'array assignment', '#evaluation': 0, 'array': a, 'index': i.text, 'rhs': right,
 	        'text': a + '[' + i.text + '] = ' + (typeof right === 'string' ? right : nodeText(right)), 'lineNumber': location().start.line};
  }
@@ -382,7 +402,7 @@ left_right_object_poperty   												// pointer hareketi icin p1 = p1.next
   } 
 
 left_object_poperty												// bağ kurmak icin x.next = q;  x.next = Node(11) veya data guncellemek icin
- = prop:object_poperty "=" _ right: (Object_Constructor / e:expression_statement { return e.text; }) _ nl{   // x.next = merge(a, b), t.height = a + 1 too
+ = prop:object_poperty "=" _ right: (trie_constructor / Object_Constructor / e:expression_statement { return e.text; }) _ nl{   // x.next = merge(a, b), t.height = a + 1 too
   	return {'type': 'object property left', '#evaluation': 0, 'lhs': prop.variable, 'property': prop.property, 'rhs': right, 'lineNumber': location().start.line}
   } 
 
@@ -417,6 +437,7 @@ Factor
   / c:call_expression { return c; }
   / ia:index_access { return ia; }
   / fa:field_index_access { return fa; }
+  / 'new' _ 'TrieNode' !idChar _ '(' _ a:expression_statement? _ ')' { return a ? '__trieArgs()' : 'new TrieNode()'; }   // return new TrieNode()
   / op: object_poperty {return op.text;}
   / s:StringLiteral { return text(); }       // "kayak": a text
   / CharLiteral { return text(); }           // 'a': a letter
@@ -427,8 +448,9 @@ Factor
 
 logical_statement = _ f1:factor2 _ op:operator _ f2:factor2 log:(_ logical_operator _ logical_statement)*
 {
-	var text = f1.text+' ';
-    text += op + ' ' + f2.text; 
+ 	var text = (op === '==' || op === '!=') && typeof f1.text === 'string' && typeof f2.text === 'string' && mayBeText(f1.text) && mayBeText(f2.text)
+ 		? (op === '!=' ? '!' : '') + '__eq(' + f1.text.trim() + ', ' + f2.text.trim() + ')'
+ 		: f1.text + ' ' + op + ' ' + f2.text;
         
     if(log[0] != undefined)  
     {	

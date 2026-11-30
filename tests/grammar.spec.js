@@ -630,3 +630,14 @@ test('the language guide shows a C++ TrieNode whose children start as nullptr an
 	const html = fs.readFileSync(path.join(ROOT, 'language.html'), 'utf8');
 	expect(html.match(/struct TrieNode \{ TrieNode\* children\[26\] = \{\}; bool isEnd = false; \};/g) || []).toHaveLength(3);
 });
+
+test('small fixes: an uncalled prefixNode is typed from its use; the C++ paragraph of the guide names string and char', () => {
+	const w = loadCodeLang();
+	const [cpp] = w.dsvCode.toCpp(["function prefixNode(root, prefix)\n{\n  var p = root\n  for(var i = 0; i < prefix.length; i++)\n  {\n    var k = prefix[i] - 'a'\n    if(p.children[k] == null)\n      return null\n    p = p.children[k]\n  }\n  return p\n}\n"]);
+	expect(cpp).toContain('TrieNode* prefixNode(TrieNode* root, string prefix)');
+	expect(cpp).toContain('i < prefix.length()');
+	const html = fs.readFileSync(path.join(ROOT, 'language.html'), 'utf8');
+	const cppPara = html.split('\n').filter(l => /^<p data-lang="(tr|en|de)">/.test(l) && l.includes('<code>Node*</code>, <code>int</code>, <code>bool</code>'));
+	expect(cppPara).toHaveLength(3);
+	for (const l of cppPara) { expect(l).toContain('<code>string</code>'); expect(l).toContain('<code>s.length()</code>'); }
+});
