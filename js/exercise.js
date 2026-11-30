@@ -5,10 +5,14 @@
  *   {"block": 2,                    1-based number of the student's block
  *    "test": "<Düğüm>",             hidden code that runs after the student's block (builds data, calls functions)
  *    "expect": [[expression, expectedJSON, labelTr, labelEn, labelDe], ...],
- *    "cases": {...}}                optional: the inputs of the counterexample search (js/exercise-cases.js)
+ *    "cases": {...}}                optional: the counterexample search, {call, inputs, result?, before?} (js/exercise-cases.js)
  * the example solution as <script type="text/plain" id="ex-solution"> (Düğüm) and the hints as
  * <ol class="ex-hints" data-lang="tr|en|de"><li>...</li></ol>.
  * An expression is JavaScript over the program's variables; walk(h), back(h) and output() are helpers.
+ * "cases": call is the call to compare, e.g. "isPalindrome($s)"; each $name in it is the input of that name from
+ * `inputs` ({name: generator spec}, see js/exercise-cases.js). result (default: the call) is the expression whose
+ * value is compared, where $r is the call's value (so no input is named r), e.g. "walk($r)". before is Düğüm that
+ * resets the page's own variables before every case, e.g. "topNode = null".
  *
  * Checking: the student's block runs the normal way (animated, errors in the output panel); then the test and
  * the expressions run quietly (see dsvRunQuiet / dsvEvalQuiet in js/linkedlist.js), so the student's drawing

@@ -1002,7 +1002,7 @@ test.describe('counterexamples: check', () => {
 	});
 
 	test('while the search runs the loading screen counts, nothing can be clicked, and it goes with the result', async ({ page }) => {
-		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 30, cases: 60 }; });
+		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 100, cases: 60 }; });
 		const problems = await open(page, 'exPalindrome.html', PAL);
 		await setStudent(page, solutionOf('exPalindrome.html'));
 		await check(page);
@@ -1264,7 +1264,6 @@ test.describe('counterexamples: every exercise', () => {
 			expect(run.tried).toBeGreaterThan(5);
 			expect(run.stopped).toBe('done');
 			expect(run.ms).toBeLessThan(3000);
-			console.log(`${file}: tried ${run.tried} in ${run.ms} ms`);
 			expect(problems).toEqual([]);
 		});
 
