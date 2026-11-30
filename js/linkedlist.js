@@ -1796,13 +1796,27 @@ function canvasHolderWidth(){
 	return (holder && holder.clientWidth) || view.viewSize.width;
 }
 
+window.dsvCounters = {fits: 0, marks: 0};   // how often the canvas was sized and the code marked (for the tests)
+// While the player jumps over many steps (seek), the canvas is sized and the code marked once at the end:
+// every step in between would make paper.js redraw everything and CodeMirror lay out the editor again.
+var deferredFit = false;
+var PHONE_WIDTH = 600, PHONE_MIN_ZOOM = 0.55;
 function fitCanvas(){
+	if(typeof player !== 'undefined' && player.seeking){
+		deferredFit = true;
+		return;
+	}
+	window.dsvCounters.fits = window.dsvCounters.fits + 1;
 	var width = canvasHolderWidth();
 	var need = extent || {width: width, height: MIN_HEIGHT};
 	// a very tall drawing (long tables, deep trees) is scaled down to stay on the screen too
 	var tallest = Math.max(360, (window.innerHeight || 800) - 260);
 	var zoom = Math.min(1, width / need.width, tallest / need.height);
+	// on a phone a wide drawing is not shrunk below a readable size: the card scrolls sideways instead
+	if(width < PHONE_WIDTH)
+		zoom = Math.min(1, Math.max(zoom, PHONE_MIN_ZOOM));
 	var height = Math.max(MIN_HEIGHT, Math.ceil(need.height * zoom));
+	width = Math.max(width, Math.ceil(need.width * zoom));
 
 	if(view.viewSize.width !== width || view.viewSize.height !== height)
 		view.viewSize = new Size(width, height);
@@ -2269,9 +2283,15 @@ function returnStep(info, value, exitLine, def){
 
 var lineMark = null, logicMarks = {}, docCounter = 0;
 
+var pendingMarks = [];   // the highlights a jump passed: only the last one per condition, and the last line, are applied
 function highlight(doc, line, type, result){
 	if(!doc || !line || !line.lineNumber)
 		return;
+	if(player.seeking){
+		pendingMarks = pendingMarks.filter(function(m){ return !(type == 'logical' && m.type == 'logical' && m.doc === doc && m.line.lineNumber === line.lineNumber && m.line.start === line.start); });
+		pendingMarks.push({doc: doc, line: line, type: type, result: result});
+		return;
+	}
 
 	var ln = line.lineNumber - 1;
 
@@ -2292,9 +2312,17 @@ function highlight(doc, line, type, result){
 	}
 
 	lineMark = doc.markText({line: ln, ch: 0}, {line: ln, ch: (doc.getLine(ln) || '').length}, {className: "styled-background-normal"});
+	window.dsvCounters.marks = window.dsvCounters.marks + 1;
 }
 
+function flushHighlights(){
+	var marks = pendingMarks, last = marks[marks.length - 1];
+	pendingMarks = [];
+	marks.forEach(function(m){ if(m.type == 'logical' && m !== last) highlight(m.doc, m.line, m.type, m.result); });
+	if(last) highlight(last.doc, last.line, last.type, last.result);
+}
 function clearHighlights(all){
+	if(all) pendingMarks = [];
 	if(lineMark)
 		lineMark.clear();
 	lineMark = null;
@@ -2327,6 +2355,7 @@ var player = {
 	cursor: 0,         // index of the next step
 	playing: true,
 	animating: true,   // false while replaying (step back)
+	seeking: false,    // true while a jump runs the steps it passes over
 	speed: window.dsv ? window.dsv.settings.speed : 2, // the default comes from the settings
 	timer: null,
 	lastStep: 0,
@@ -2397,11 +2426,22 @@ var player = {
 		}
 
 		player.animating = false;
-		while(player.cursor < k - 1)
-			runNextStep();
-		updateReachability(); // the warning is about what the last step lost
-		if(player.cursor < k)
-			runNextStep();
+		player.seeking = true;
+		try {
+			while(player.cursor < k - 1)
+				runNextStep();
+			updateReachability(); // the warning is about what the last step lost
+			if(player.cursor < k)
+				runNextStep();
+		}
+		finally {
+			player.seeking = false;
+		}
+		flushHighlights();
+		if(deferredFit){
+			deferredFit = false;
+			fitCanvas();
+		}
 		finishStep();
 		player.animating = true;
 

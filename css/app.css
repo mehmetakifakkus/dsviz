@@ -308,7 +308,7 @@ body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
 .dsv-narration code { font-size: .9em; }
 .narration-warning { color: var(--viz-pointer); font-weight: 600; }
 
-.viz-canvas { background: var(--viz-bg); }
+.viz-canvas { background: var(--viz-bg); overflow-x: auto; }   /* a wide drawing on a phone scrolls sideways */
 .viz-canvas canvas { display: block; }
 
 .viz-vars { border-top: 1px solid var(--border); padding: 10px 14px; }

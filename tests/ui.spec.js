@@ -1556,3 +1556,49 @@ test.describe('small fixes', () => {
 		expect(problems).toEqual([]);
 	});
 });
+
+test.describe('performance', () => {
+	test('a jump on the timeline sizes the canvas and marks the code once, not at every step it passes', async ({ page }) => {
+		const problems = await openPage(page, 'kruskal.html');
+		const n = await page.locator('button.dsv-run').count();
+		for (let i = 0; i < n; i++) await runBlock(page, i);
+		const max = await page.locator('.dsv-timeline').evaluate(el => Number(el.max));
+		expect(max).toBeGreaterThan(500);
+		await page.evaluate(() => { window.dsvCounters.fits = 0; window.dsvCounters.marks = 0; });
+		await page.locator('.dsv-timeline').evaluate(el => { el.value = Math.floor(Number(el.max) * 0.9); el.dispatchEvent(new Event('input')); });
+		const c = await page.evaluate(() => window.dsvCounters);
+		expect(c.fits).toBeLessThanOrEqual(3);
+		expect(c.marks).toBeLessThanOrEqual(60);   // the line, and the last result of each condition
+		expect(problems).toEqual([]);
+	});
+
+	test('after a jump the code marks are the same as after stepping there one by one', async ({ page }) => {
+		const problems = await openPage(page, 'binarySearch.html');
+		const n = await page.locator('button.dsv-run').count();
+		for (let i = 0; i < n; i++) await runBlock(page, i);
+		const marks = () => page.evaluate(() => [...document.querySelectorAll('.CodeMirror')].map(cm => [...cm.querySelectorAll('[class*="styled-background"]')].map(s => s.className + ':' + s.textContent).join('|')).join('#'));
+		const target = 20;
+		await page.locator('.dsv-timeline').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input')); }, target);
+		const jumped = await marks();
+		await page.locator('.dsv-timeline').evaluate(el => { el.value = 0; el.dispatchEvent(new Event('input')); });
+		for (let i = 0; i < target; i++) await page.locator('.dsv-player button[title="İleri adım"]').click();
+		expect(jumped).toBe(await marks());
+		expect(jumped).toContain('styled-background-normal');
+		expect(problems).toEqual([]);
+	});
+});
+
+test('on a phone a wide drawing is not shrunk below a readable size; the drawing card scrolls sideways', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const problems = await openPage(page, 'anagram.html');
+	const n = await page.locator('button.dsv-run').count();
+	for (let i = 0; i < n; i++) await runBlock(page, i);
+	const m = await page.evaluate(() => {
+		const holder = document.querySelector('.viz-canvas');
+		return { zoom: window.paper.view.zoom, scroll: holder.scrollWidth - holder.clientWidth, overflowX: document.documentElement.scrollWidth - window.innerWidth };
+	});
+	expect(m.zoom).toBeGreaterThanOrEqual(0.55);
+	expect(m.scroll).toBeGreaterThan(0);          // the rest of the drawing is a sideways scroll away
+	expect(m.overflowX).toBeLessThanOrEqual(0);   // the page itself does not scroll sideways
+	expect(problems).toEqual([]);
+});
