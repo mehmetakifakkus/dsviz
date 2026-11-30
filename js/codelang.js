@@ -18,7 +18,7 @@
 (function(){
 	var ID = 'A-Za-z0-9_şğçöüıŞĞÇÖÜİ';
 	var NAME = '[A-Za-z_şğçöüıŞĞÇÖÜİ][' + ID + ']*';
-	var TYPE = '(?:void|int|long|short|double|float|bool|char|auto|string|Node)';
+	var TYPE = '(?:void|int|long|short|double|float|bool|char|auto|string|TrieNode|Node)';
 
 	// ---------- text helpers (they leave string literals alone) ----------
 
@@ -138,6 +138,10 @@
 		if(/^null$/.test(s)) return 'null';
 		if(/^(new\s+)?Node\s*\(/.test(s) && closing(s, s.indexOf('(')) === s.length - 1) return 'Node*';
 		if(/^new\s+(Array|Dizi)\s*\(/.test(s)) return 'array';
+		if(/^new\s+TrieNode\s*\(\s*\)$/.test(s)) return 'TrieNode*';
+		var child = /\.children\s*\[/.exec(s);   // p.children[k]: a trie node
+		if(child && closing(s, child.index + child[0].length - 1) === s.length - 1) return 'TrieNode*';
+		if(/\.isEnd\s*$/.test(s)) return 'bool';
 		if(/^(true|false|doğru|yanlış)$/.test(s)) return 'bool';
 		if(/^"(?:[^"\\]|\\.)*"$/.test(s)) return 'string';
 		if(/^'(?:\\.|[^'\\])'$/.test(s)) return 'char';
@@ -173,7 +177,7 @@
 		return undefined;
 	}
 
-	function isPointer(t){ return t === 'Node*' || t === 'null' || t === 'arr:Node*'; }
+	function isPointer(t){ return t === 'Node*' || t === 'TrieNode*' || t === 'null' || t === 'arr:Node*'; }
 
 	// ---------- the statements of a page (lines of all its blocks) ----------
 
@@ -286,7 +290,8 @@
 					if(fn && funcs[fn]) funcs[fn].params.forEach(function(p){
 						var used = new RegExp('(^|[^' + ID + '.])' + p + '\\s*(\\.(?!length\\b)|[!=]=\\s*null)').test(text) ||
 						           new RegExp('null\\s*[!=]=\\s*' + p + '(?![' + ID + '])').test(text);
-						if(used) funcs[fn].vars[p] = 'Node*';
+						// p.children / p.isEnd: a trie node; otherwise a list or tree node (a trie node found once stays one)
+						if(used) funcs[fn].vars[p] = new RegExp('(^|[^' + ID + '.])' + p + '\\s*\\.(children|isEnd)\\b').test(text) || funcs[fn].vars[p] === 'TrieNode*' ? 'TrieNode*' : 'Node*';
 					});
 					// arguments of calls tell the types of parameters
 					var callRe = new RegExp('(' + NAME + ')\\s*\\(', 'g'), m;
@@ -328,6 +333,7 @@
 
 	function langType(t, lang){
 		if(t === 'Node*' || t === 'null') return lang === 'java' ? 'Node' : 'Node*';
+		if(t === 'TrieNode*') return lang === 'java' ? 'TrieNode' : 'TrieNode*';
 		if(t === 'bool') return lang === 'java' ? 'boolean' : 'bool';
 		if(t === 'string') return lang === 'java' ? 'String' : 'string';
 		if(t === 'char') return 'char';
@@ -531,7 +537,7 @@
 				fnDepth = depth;
 				types.funcs[fn] = {ret: typeKind(header[1], header[2]), vars: {}};
 			}
-			var declRe = /\b(int|long|short|char|double|float|bool|boolean|Node|auto)\b\s*(\*+|\[\s*\])?\s*/g, m;
+			var declRe = /\b(int|long|short|char|double|float|bool|boolean|TrieNode|Node|auto)\b\s*(\*+|\[\s*\])?\s*/g, m;
 			while((m = declRe.exec(code))){
 				var rest = code.slice(m.index + m[0].length).split(/[;{]/)[0];
 				splitTop(rest, ',').forEach(function(d){
@@ -702,7 +708,7 @@
 				if(/\}\s*;/.test(code)) inStruct = false;
 				return '//';
 			}
-			if(/^\s*(struct|class)\s+Node\b/.test(code)){
+			if(/^\s*(struct|class)\s+(Trie)?Node\b/.test(code)){
 				inStruct = !/\}\s*;/.test(code);
 				return '//';
 			}
@@ -754,7 +760,7 @@
 			else if((m = /^(\s*(?:\}\s*)?(?:else\s+)?for\s*\(\s*)(?:const\s+)?(?:int|long|double|float|bool|auto|Node\s*\*)\s*\**\s*/.exec(code)))
 				code = m[1] + 'var ' + code.slice(m[0].length);
 			else if((m = DECL.exec(code)) && /^[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*\s*([=,\[]|$)/.test(m[4])){
-				var pointer = m[2] === 'Node' || m[3].length > 0, text = m[2] === 'string';
+				var pointer = m[2] === 'Node' || m[2] === 'TrieNode' || m[3].length > 0, text = m[2] === 'string';
 				var decls = splitTop(m[4], ',').map(function(d){
 					d = d.trim().replace(/^\*+\s*/, '');
 					var arr = new RegExp('^(' + NAME + ')\\s*\\[([^\\]]*)\\](?:\\s*\\[([^\\]]*)\\])?\\s*$').exec(d);
@@ -770,7 +776,7 @@
 
 	// ---------- Java -> Düğüm (before running) ----------
 
-	var JTYPE = '(?:void|int|long|short|double|float|boolean|char|String|Node)';
+	var JTYPE = '(?:void|int|long|short|double|float|boolean|char|String|TrieNode|Node)';
 	var JMOD = '(?:(?:public|private|protected|static|final)\\s+)*';
 	var JDECL = new RegExp('^(\\s*)' + JMOD + '(' + JTYPE + ')\\s*((?:\\[\\s*\\]){0,2})\\s*(' + NAME + '[\\s\\S]*)$');
 	var JFUNC = new RegExp('^(\\s*)' + JMOD + '(' + JTYPE + ')\\s*(?:\\[\\s*\\])?\\s*(' + NAME + ')\\s*\\(([^()]*)\\)\\s*([\\s\\S]*)$');
@@ -807,7 +813,7 @@
 				if(depth <= inNodeClass - 1){ inNodeClass = false; }
 				return '//';
 			}
-			if(new RegExp('^\\s*' + JMOD + 'class\\s+Node\\b').test(code)){
+			if(new RegExp('^\\s*' + JMOD + 'class\\s+(Trie)?Node\\b').test(code)){
 				if(depth > before) inNodeClass = depth;
 				return '//';
 			}
@@ -865,7 +871,7 @@
 			else if((m = /^(\s*(?:\}\s*)?(?:else\s+)?for\s*\(\s*)(?:final\s+)?(?:int|long|double|float|boolean|Node)\s*/.exec(code)))
 				code = m[1] + 'var ' + code.slice(m[0].length);
 			else if((m = JDECL.exec(code)) && /^[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*\s*(?:\[\s*\]\s*){0,2}([=,]|$)/.test(m[4])){
-				var reference = m[2] === 'Node' || m[3].length > 0, jtext = m[2] === 'String';
+				var reference = m[2] === 'Node' || m[2] === 'TrieNode' || m[3].length > 0, jtext = m[2] === 'String';
 				var decls = splitTop(m[4], ',').map(function(d){
 					d = d.trim().replace(new RegExp('^(' + NAME + ')\\s*\\[\\s*\\]'), '$1'); // int s[] = ...
 					if(/=/.test(d)) return d;
@@ -893,9 +899,9 @@
 	var TR_WORDS = {'var': 'değişken', 'if': 'eğer', 'else': 'değilse', 'while': 'yinele', 'for': 'için',
 	                'function': 'fonksiyon', 'return': 'döndür', 'break': 'kır', 'continue': 'devam',
 	                'print': 'yaz', 'null': 'boş', 'true': 'doğru', 'false': 'yanlış', 'new': 'yeni',
-	                'Node': 'Düğüm', 'Array': 'Dizi', 'delete': 'sil', 'free': 'sil',
+	                'Node': 'Düğüm', 'TrieNode': 'TrieDüğümü', 'Array': 'Dizi', 'delete': 'sil', 'free': 'sil',
 	                'and': 've', 'or': 'veya', 'not': 'değil'};
-	var TR_FIELDS = {'data': 'veri', 'next': 'sonraki', 'prev': 'önceki', 'left': 'sol', 'right': 'sağ', 'height': 'yükseklik', 'weight': 'ağırlık', 'chosen': 'seçili'};
+	var TR_FIELDS = {'data': 'veri', 'next': 'sonraki', 'prev': 'önceki', 'left': 'sol', 'right': 'sağ', 'height': 'yükseklik', 'weight': 'ağırlık', 'chosen': 'seçili', 'children': 'çocuklar', 'isEnd': 'kelimeSonu'};
 	function inverse(map){
 		var out = {};
 		Object.keys(map).forEach(function(k){ if(!(map[k] in out)) out[map[k]] = k; });

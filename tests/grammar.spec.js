@@ -539,3 +539,80 @@ test('tries: new TrieNode(), children[k] read and written', () => {
 	expect(parse('p.isEnd = true\n')[0]).toMatchObject({ type: 'object property left' });
 	expect(parse('collect(p.children[i], k + char(\'a\' + i))\n')[0].text).toBe('collect(p.children[i], k + __toChar(__code("a") + i))');
 });
+
+const TRIE_CODE = `var root = new TrieNode()
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)
+      p.children[k] = new TrieNode()
+    p = p.children[k]
+  }
+  p.isEnd = true
+}
+function search(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)
+      return false
+    p = p.children[k]
+  }
+  return p.isEnd
+}
+insert(root, "car")
+insert(root, "cat")
+var found = search(root, "car")
+`;
+
+test('tries are shown as TrieNode in C++, Java and Türkçe', () => {
+	const w = loadCodeLang();
+	const [cpp] = w.dsvCode.toCpp([TRIE_CODE]);
+	expect(cpp).toContain('TrieNode* root = new TrieNode();');
+	expect(cpp).toContain('void insert(TrieNode* root, string w)');
+	expect(cpp).toContain('TrieNode* p = root;');
+	expect(cpp).toContain('if(p->children[k] == nullptr)');
+	expect(cpp).toContain('p->children[k] = new TrieNode();');
+	expect(cpp).toContain('p = p->children[k];');
+	expect(cpp).toContain('p->isEnd = true;');
+	expect(cpp).toContain('bool search(TrieNode* root, string w)');
+	expect(cpp).toContain('return p->isEnd;');
+	expect(cpp).toContain('bool found = search(root, "car");');
+	const [java] = w.dsvCode.toJava([TRIE_CODE]);
+	expect(java).toContain('TrieNode root = new TrieNode();');
+	expect(java).toContain('static void insert(TrieNode root, String w)');
+	expect(java).toContain('p.children[k] = new TrieNode();');
+	expect(java).toContain('p.isEnd = true;');
+	expect(java).toContain('static boolean search(TrieNode root, String w)');
+	expect(java).toContain("int k = w.charAt(i) - 'a';");
+	const [tr] = w.dsvCode.toTurkish([TRIE_CODE]);
+	expect(tr).toContain('değişken root = yeni TrieDüğümü()');
+	expect(tr).toContain('p.çocuklar[k] = yeni TrieDüğümü()');
+	expect(tr).toContain('p.kelimeSonu = doğru');
+	expect(w.dsvCode.fromTurkish(tr)).toBe(TRIE_CODE);
+});
+
+test('C++, Java and Türkçe tries translate back and build the same trie', async ({ page }) => {
+	const { openPage, runCode, valueOf } = require('./helpers');
+	const problems = await openPage(page, 'index.html');
+	const CPP_STRUCT = 'struct TrieNode {\n  TrieNode* children[26];\n  bool isEnd;\n};\n';
+	const JAVA_CLASS = 'class TrieNode {\n  TrieNode[] children = new TrieNode[26];\n  boolean isEnd;\n}\n';
+	for (const lang of ['cpp', 'java', 'turkce']) {
+		const back = await page.evaluate(([code, l, cs, jc]) => {
+			const d = window.dsvCode;
+			if (l === 'cpp') return d.fromCpp(cs + d.toCpp([code])[0]);
+			if (l === 'java') return d.fromJava(jc + d.toJava([code])[0]);
+			return d.fromTurkish(d.toTurkish([code])[0]);
+		}, [TRIE_CODE, lang, CPP_STRUCT, JAVA_CLASS]);
+		await page.reload();
+		await page.waitForFunction(() => window.dsvReady === true);
+		await runCode(page, back);
+		expect(await valueOf(page, '[dsvTrieWords(root), found]'), lang + ':\n' + back).toEqual([['car', 'cat'], true]);
+	}
+	expect(problems).toEqual([]);
+});
