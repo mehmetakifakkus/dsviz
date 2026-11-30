@@ -105,7 +105,10 @@ const RESULTS = [
 	['a text compared with null', ['var s = "a"\nvar b = s != null\n'], 'b', true],
 	['a comparison as a value, in a declaration and an assignment', ['var a = 1\nvar b = 1\nvar same = a == b\nvar other = (a == b)\nvar c = 2\nsame = a == c\n'], '[same, other]', [false, true]],
 	['letters compared and kept in a variable', ["var s = \"aa\"\nvar c = s[0]\nvar d = s[1]\nvar same = c == d\n"], 'same', true],
-	['a trie: insert and search', [TRIE, 'insert(root, "car")\ninsert(root, "cat")\nvar a = search(root, "car")\nvar b = search(root, "ca")\nvar c = search(root, "dog")\n'], '[dsvTrieWords(root), root.children[2] != null, root.children.length, a, b, c]', [['car', 'cat'], true, 26, true, false, false]]
+	['a trie: insert and search', [TRIE, 'insert(root, "car")\ninsert(root, "cat")\nvar a = search(root, "car")\nvar b = search(root, "ca")\nvar c = search(root, "dog")\n'], '[dsvTrieWords(root), root.children[2] != null, root.children.length, a, b, c]', [['car', 'cat'], true, 26, true, false, false]],
+	['a long text expression is printed', ['var a = 1\nprint ("' + 'x'.repeat(50) + '" + a)\n'], 'output()', 'x'.repeat(50) + '1'],
+	['a trie node returned by a function', ['function make()\n{\n  return new TrieNode()\n}\nvar r = make()\n'], 'r.isEnd', false],
+	['chained children of a trie', ['var root = new TrieNode()\nroot.children[0] = new TrieNode()\nroot.children[0].isEnd = true\nroot.children[0].children[1] = new TrieNode()\nvar e = root.children[0].children[1].isEnd\n'], '[dsvTrieWords(root), e]', [['a'], false]]
 ];
 
 // [name, code, the message in Çıktı]
@@ -149,7 +152,16 @@ const ERRORS = [
 	['a trie node has no next to follow', 'var root = new TrieNode()\nvar p = root\np = p.next\n', /Satır 3: .*children.*isEnd/],
 	['a trie node has no next in a condition', 'var root = new TrieNode()\nvar p = root\nwhile(p.next != null)\n  p = null\n', /Satır 3: .*children.*isEnd/],
 	['a trie node is not deleted', 'var root = new TrieNode()\nvar q = new TrieNode()\nroot.children[1] = q\ndelete q\n', /Satır 4: .*Trie/],
-	['children are indexed by the place of a letter', TRIE + 'var w = "car"\nvar r = root.children[w[0]]\n', /Satır 27: .*c - 'a'/]
+	['children are indexed by the place of a letter', TRIE + 'var w = "car"\nvar r = root.children[w[0]]\n', /Satır 27: .*c - 'a'/],
+	['char of a letter plus a number', 'var s = "ab"\nvar c = s[0]\nvar d = char(c + 1)\n', /Satır 3: .*c - 'a'/],
+	['a text index that is not a number', 'var s = "ab"\nvar x = s[null]\n', /Satır 2: Metinde null numaralı harf yok/],
+	['two whole texts compared on a line of their own', 'var a = "ab"\nvar b = "ab"\na == b\n', /Satır 3: .*harf harf/],
+	['a trie node is not put into a list node', 'var n = new Node(1)\nn.next = new TrieNode()\n', /Satır 2: .*Trie düğümü/],
+	['a trie node is not put into an array', 'var t = new Array(2)\nt[0] = new TrieNode()\n', /Satır 2: .*Trie düğümü/],
+	['new TrieNode takes nothing', 'var r = new TrieNode(5)\n', /Satır 1: .*parametre/],
+	['children cannot be replaced as a whole', 'var root = new TrieNode()\nroot.children = null\n', /Satır 2: .*children\[k\]/],
+	['isEnd is true or false', 'var root = new TrieNode()\nroot.isEnd = 5\n', /Satır 2: .*true.*false/],
+	['a child index error names the children, not a variable of the caller', TRIE + 'insert(root, "Car")\n', /Satır 8: children\[-30\]: /]
 ];
 
 test.describe('results', () => {

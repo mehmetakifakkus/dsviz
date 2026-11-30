@@ -239,7 +239,7 @@
 	}
 
 	function inferTypes(lines){
-		var globals = {}, funcs = {}, nullCells = {};
+		var globals = {}, funcs = {}, nullCells = {}, aliases = [];   // aliases: var p = root, a local that starts as a parameter
 		var scopeOf = function(fn){ return fn && funcs[fn] ? funcs[fn].vars : null; };
 		var lookup = function(fn){
 			return function(name){
@@ -248,8 +248,9 @@
 				return globals[name];
 			};
 		};
+		var declaredIn = function(fn, name){ return !!(fn && funcs[fn] && funcs[fn].locals && funcs[fn].locals[name]); };
 		var setVar = function(fn, name, t, local){
-			var scope = local ? scopeOf(fn) : (scopeOf(fn) && scopeOf(fn)[name] !== undefined ? scopeOf(fn) : globals);
+			var scope = local ? scopeOf(fn) : (scopeOf(fn) && (scopeOf(fn)[name] !== undefined || declaredIn(fn, name)) ? scopeOf(fn) : globals);
 			if(!scope) scope = globals;
 			if(t === undefined) return;
 			var old = scope[name];
@@ -265,6 +266,8 @@
 				}
 				else if(kind === 'var'){
 					info.forEach(function(d){
+						if(fn && funcs[fn]) (funcs[fn].locals = funcs[fn].locals || {})[d.name] = true;   // a later p = ... changes this local, not a global
+						if(fn && funcs[fn] && funcs[fn].params.indexOf(d.expr) >= 0 && pass === 0) aliases.push({fn: fn, local: d.name, param: d.expr});
 						var t = d.expr === '' ? undefined : typeOf(d.expr, look, funcs);
 						if(t === 'array') t = lookup(fn)(d.name) && lookup(fn)(d.name).indexOf('arr:') === 0 ? lookup(fn)(d.name) : 'arr:?';
 						setVar(fn, d.name, t, true);
@@ -295,6 +298,11 @@
 						// p.children / p.isEnd: a trie node; otherwise a list or tree node (a trie node found once stays one)
 						if(used) funcs[fn].vars[p] = new RegExp('(^|[^' + ID + '.])' + p + '\\s*\\.(children|isEnd)\\b').test(text) || funcs[fn].vars[p] === 'TrieNode*' ? 'TrieNode*' : 'Node*';
 					});
+					// s[i] - 'a', s[i] == 'x': a parameter read letter by letter is a text
+					if(fn && funcs[fn]) funcs[fn].params.forEach(function(p){
+						if(new RegExp('(^|[^' + ID + '.])' + p + '\\s*\\[[^\\]]*\\]\\s*(-|[!=]=)\\s*\'').test(text) && (funcs[fn].vars[p] === undefined || funcs[fn].vars[p] === 'int'))
+							funcs[fn].vars[p] = 'string';
+					});
 					// arguments of calls tell the types of parameters
 					var callRe = new RegExp('(' + NAME + ')\\s*\\(', 'g'), m;
 					while((m = callRe.exec(text))){
@@ -313,6 +321,11 @@
 				}
 			});
 		}
+		// a parameter copied into a local (var p = root) has the local's type when nothing else tells it
+		aliases.forEach(function(a){
+			var vars = funcs[a.fn] && funcs[a.fn].vars;
+			if(vars && (vars[a.param] === undefined || vars[a.param] === 'null') && vars[a.local] && vars[a.local] !== 'null') vars[a.param] = vars[a.local];
+		});
 		// an array that only ever gets null holds nodes (an empty hash table); otherwise numbers
 		[globals].concat(Object.keys(funcs).map(function(n){ return funcs[n].vars; })).forEach(function(scope){
 			Object.keys(scope).forEach(function(name){
