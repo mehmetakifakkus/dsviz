@@ -154,7 +154,9 @@
 		            splitTop(s, '/').length > 1 || splitTop(s, '%').length > 1;
 		if(parts){
 			// k + c, "x" + s: a sum with a text in it is a text
-			if(splitTop(s, '+').length > 1 && splitTop(s, '+').some(function(p){ return typeOf(p, lookup, funcs) === 'string'; })) return 'string';
+			var plus = splitTop(s, '+').length > 1 ? splitTop(s, '+').map(function(p){ return typeOf(p, lookup, funcs); }) : [];
+			if(plus.indexOf('string') >= 0) return 'string';
+			if(plus.indexOf('char') >= 0 && plus.indexOf(undefined) >= 0) return undefined;   // k + c with k not known yet: a text or a number
 			if(/\d\.\d/.test(bare)) return 'double';
 			return 'int';
 		}
@@ -305,7 +307,7 @@
 							var p = g.params[i];
 							if(!p || !a.trim()) return;
 							var t = typeOf(a, look, funcs);
-							if(t && t !== 'array' && (g.vars[p] === undefined || g.vars[p] === 'null')) g.vars[p] = t;
+							if(t && t !== 'array' && (g.vars[p] === undefined || g.vars[p] === 'null' || (g.vars[p] === 'int' && t === 'string'))) g.vars[p] = t;   // a text argument wins over a guess of int
 						});
 					}
 				}

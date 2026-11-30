@@ -1483,3 +1483,23 @@ collect(root.children[2], "c")
 		expect(problems).toEqual([]);
 	});
 });
+
+test('trie nodes in the variables panel and the command prompt are named by their word', async ({ page }) => {
+	const problems = await openPage(page, 'index.html');
+	await runCode(page, 'var root = new TrieNode()\nroot.children[2] = new TrieNode()\nvar p = root.children[2]\n');
+	await expect(page.locator('#variables')).toContainText('root =Trie düğümü ""');
+	await expect(page.locator('#variables')).toContainText('p =Trie düğümü "c"');
+	await page.locator('.tab[data-tab="tab-command"]').click();
+	await page.keyboard.type('p');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#output')).toHaveText('Trie düğümü "c"');
+	expect(problems).toEqual([]);
+});
+
+test('a global trie pointer set to null leaves the node it pointed to', async ({ page }) => {
+	const problems = await openPage(page, 'index.html');
+	await runCode(page, 'var root = new TrieNode()\nroot.children[0] = new TrieNode()\nvar p = root\nfor(var i = 0; i < 3 && p != null; i++)\n  p = p.children[0]\n');
+	const s = await page.evaluate(() => window.dsvState());
+	expect(s.trie.pointers).toEqual({ root: '' });
+	expect(problems).toEqual([]);
+});

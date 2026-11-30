@@ -142,7 +142,14 @@ const ERRORS = [
 	['a trie node has 26 children', 'var root = new TrieNode()\nroot.children[26] = null\n', /Satır 2: root.children\[26\]: .*26 çocuğu var.*0 ile 25/],
 	['a word with a letter outside a to z in a trie', TRIE + 'insert(root, "ça")\n', /Satır 8: .*a–z/],
 	['a child of a trie node is a trie node', 'var root = new TrieNode()\nroot.children[0] = new Node(1)\n', /Satır 2: .*Trie/],
-	['at most 60 trie nodes', 'for(var i = 0; i < 61; i++)\n{\n  var t = new TrieNode()\n}\n', /Satır 3: .*60/]
+	['at most 60 trie nodes', 'for(var i = 0; i < 61; i++)\n{\n  var t = new TrieNode()\n}\n', /Satır 3: .*60/],
+	['a trie node is not its own descendant', 'var root = new TrieNode()\nvar q = new TrieNode()\nroot.children[0] = q\nq.children[1] = root\n', /Satır 4: .*döngü/],
+	['a trie node is not its own child', 'var root = new TrieNode()\nroot.children[0] = root\n', /Satır 2: .*döngü/],
+	['a list node has no children to read', 'var n = new Node(1)\nvar q = n.children[0]\n', /Satır 2: .*children.*isEnd/],
+	['a trie node has no next to follow', 'var root = new TrieNode()\nvar p = root\np = p.next\n', /Satır 3: .*children.*isEnd/],
+	['a trie node has no next in a condition', 'var root = new TrieNode()\nvar p = root\nwhile(p.next != null)\n  p = null\n', /Satır 3: .*children.*isEnd/],
+	['a trie node is not deleted', 'var root = new TrieNode()\nvar q = new TrieNode()\nroot.children[1] = q\ndelete q\n', /Satır 4: .*Trie/],
+	['children are indexed by the place of a letter', TRIE + 'var w = "car"\nvar r = root.children[w[0]]\n', /Satır 27: .*c - 'a'/]
 ];
 
 test.describe('results', () => {

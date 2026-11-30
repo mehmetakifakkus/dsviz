@@ -616,3 +616,17 @@ test('C++, Java and Türkçe tries translate back and build the same trie', asyn
 	}
 	expect(problems).toEqual([]);
 });
+
+test('autocomplete: the parameter k of collect is a string in C++ and Java', () => {
+	const w = loadCodeLang();
+	const html = fs.readFileSync(path.join(ROOT, 'autocomplete.html'), 'utf8');
+	const code = [...html.matchAll(/<textarea id="(\w+)" class="deneme">\n?([\s\S]*?)<\/textarea>/g)].map(m => m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+	expect(w.dsvCode.toCpp(code).join('\n')).toContain('void collect(TrieNode* p, string k)');
+	expect(w.dsvCode.toJava(code).join('\n')).toContain('static void collect(TrieNode p, String k)');
+	expect(w.dsvCode.toCpp(code).join('\n')).toContain('TrieNode* start = prefixNode(root, "car");');
+});
+
+test('the language guide shows a C++ TrieNode whose children start as nullptr and isEnd as false', () => {
+	const html = fs.readFileSync(path.join(ROOT, 'language.html'), 'utf8');
+	expect(html.match(/struct TrieNode \{ TrieNode\* children\[26\] = \{\}; bool isEnd = false; \};/g) || []).toHaveLength(3);
+});

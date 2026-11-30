@@ -42,7 +42,7 @@
 - [x] Bootstrap 3, jQuery ve kullanılmayan dosyalar kaldırıldı; SSS README'ye taşındı.
 - [x] Fonksiyonlar: `function` / `fonksiyon`, parametreler, yerel değişkenler, `return` / `döndür`, ifade içinde çağrı, özyineleme (200 çağrı sınırı); çağrı yığını paneli ve yerel pointer'lar (özyinelemede `p`, `p₂`, `p₃`).
 - [x] Operatörsüz koşullar: `if(p)`, `while(p.next)`, `while(!isEmpty())`, `if(p && p.next)`; `!`, `not`, `değil`, iç içe parantez.
-- [x] Tarayıcı testleri (Playwright, şu an 720 test) ve her PR'da çalışan GitHub Actions iş akışı.
+- [x] Tarayıcı testleri (Playwright, şu an 731 test) ve her PR'da çalışan GitHub Actions iş akışı.
 - [x] Metinler: `"..."`, `s[i]`, `s.length`, `'a'`, `c - 'a'`, `char(...)`; harf şeritleri, palindrom ve anagram sayfaları ve alıştırmaları.
 - [x] Trie: `new TrieNode()`, `children[26]`, `isEnd`; harfli kenarlarla ağaç çizimi, ekleme/arama ve otomatik tamamlama sayfaları, "Trie'de kelime ara" alıştırması.
 - [x] Bir blok çalıştırılınca sayfa temiz başlar: üstündeki bloklar anında yeniden çalışır, sonra bu blok animasyonla çalışır (eski çizimler ve değişkenler kalmaz).
