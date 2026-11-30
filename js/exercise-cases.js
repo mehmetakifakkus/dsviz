@@ -485,7 +485,8 @@
 			switch(arg.kind){
 				case 'text': return JSON.stringify(arg.data);
 				case 'number': return String(arg.data);
-				case 'list': return listLiteral(arg.data);
+				case 'list':   // a cycle has no one-expression literal: a neutral notation without words names it (this label is kept in histories)
+					return arg.data.cycleTo === null ? listLiteral(arg.data) : arg.data.values.join(' → ') + ' ↩ ' + (arg.data.cycleTo + 1);
 				case 'ops': return arg.show('en');
 				default: return name;
 			}

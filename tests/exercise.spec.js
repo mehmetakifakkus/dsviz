@@ -822,4 +822,27 @@ test.describe('counterexamples: search', () => {
 		expect(r.skipped).toBeGreaterThan(0);
 		expect(r.found).toBeNull();
 	});
+
+	test('a cyclic input is named in found.call with the arrow notation', async ({ page }) => {
+		const CYC = { call: 'hasCycle($l)', inputs: { l: { type: 'list', values: [1], max: 3, cycle: true } } };
+		await prepare(page, 'exHasCycle.html', 'function hasCycle(head)\n{\n  return false\n}\n');
+		let r = await run(page, 'exHasCycle.html', CYC);
+		expect(r.found.call).toBe('hasCycle(1 ↩ 1)');
+		expect(r.found.shown.en).toBe('hasCycle(1 ↩ node 1)');
+		await prepare(page, 'exHasCycle.html', 'function hasCycle(head)\n{\n  return head != null && head.next == head\n}\n');
+		r = await run(page, 'exHasCycle.html', CYC);
+		expect(r.found.call).toBe('hasCycle(1 → 1 ↩ 1)');
+		expect(r.found.args.l).toEqual({ values: [1, 1], cycleTo: 0 });
+	});
+
+	test('found.error never shows the search\'s internal names', async ({ page }) => {
+		await prepare(page, 'exReverse.html', 'function reverse(head)\n{\n  return head.next.next\n}\n');
+		let r = await run(page, 'exReverse.html', REV);
+		expect(r.found.error).toBeTruthy();
+		expect(r.found.error).not.toMatch(/__|[a-z]{6}_/);
+		await prepare(page, 'exReverse.html', 'var q = 1\n');
+		r = await run(page, 'exReverse.html', REV);
+		expect(r.found.error).toBeTruthy();
+		expect(r.found.error).not.toMatch(/__|[a-z]{6}_/);
+	});
 });
