@@ -1002,7 +1002,7 @@ test.describe('counterexamples: check', () => {
 	});
 
 	test('while the search runs the loading screen counts, nothing can be clicked, and it goes with the result', async ({ page }) => {
-		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 100, cases: 60 }; });
+		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 50, cases: 60 }; });
 		const problems = await open(page, 'exPalindrome.html', PAL);
 		await setStudent(page, solutionOf('exPalindrome.html'));
 		await check(page);
