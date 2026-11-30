@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alıştırma: Trie'de kelime ara | Bağlı Listeler</title>
+<script src="js/i18n.js"></script> <!-- settings, language and theme, before the page is drawn -->
+<link rel="stylesheet" href="vendor/codemirror-5.25.2/codemirror.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="lesson">
+<h1 data-lang="tr">Alıştırma: Trie'de kelime ara</h1>
+<h1 data-lang="en">Exercise: search a word in a trie</h1>
+<h1 data-lang="de">Übung: ein Wort im Trie suchen</h1>
+
+<p data-lang="tr"><strong>Görev.</strong> <code>search(root, w)</code> fonksiyonunu yaz: <code>w</code> kelimesi Trie'ye eklenmişse <code>true</code>, eklenmemişse <code>false</code> döndürsün. Dikkat: bir kelimenin öneki (<code>"ca"</code>) kendisi eklenmedikçe kelime değildir. Çalıştır ile denemeni izle, Kontrol et ile cevabını sına.</p>
+<p data-lang="en"><strong>Task.</strong> Write the function <code>search(root, w)</code>: it returns <code>true</code> if the word <code>w</code> was inserted into the trie, <code>false</code> otherwise. Careful: the prefix of a word (<code>"ca"</code>) is not a word unless it was inserted itself. Use Run to watch your attempt and Check to test your answer.</p>
+<p data-lang="de"><strong>Aufgabe.</strong> Schreibe die Funktion <code>search(root, w)</code>: sie gibt <code>true</code> zurück, wenn das Wort <code>w</code> in den Trie eingefügt wurde, sonst <code>false</code>. Vorsicht: das Präfix eines Wortes (<code>"ca"</code>) ist kein Wort, solange es nicht selbst eingefügt wurde. Mit Ausführen siehst du deinen Versuch, mit Prüfen testest du deine Antwort.</p>
+
+<textarea id="text1" class="deneme">
+var root = new TrieNode()        // kök: boş önek
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i &lt; w.length; i++)
+  {
+    var k = w[i] - 'a'             // bu harfin çocuğu
+    if(p.children[k] == null)      // böyle bir çocuk yok: oluştur
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // bir aşağı in
+  }
+  p.isEnd = true                   // burada bir kelime bitiyor
+}
+insert(root, "car")
+insert(root, "card")
+insert(root, "cat")
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="en">
+var root = new TrieNode()        // the root: the empty prefix
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'             // the child of this letter
+    if(p.children[k] == null)      // no such child yet: make it
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // go one level down
+  }
+  p.isEnd = true                   // a word ends here
+}
+insert(root, "car")
+insert(root, "card")
+insert(root, "cat")
+</script>
+<script type="text/plain" class="code-variant" data-for="text1" data-lang="de">
+var root = new TrieNode()        // die Wurzel: das leere Präfix
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'             // das Kind dieses Buchstabens
+    if(p.children[k] == null)      // noch kein solches Kind: anlegen
+      p.children[k] = new TrieNode()
+    p = p.children[k]              // eine Ebene tiefer
+  }
+  p.isEnd = true                   // hier endet ein Wort
+}
+insert(root, "car")
+insert(root, "card")
+insert(root, "cat")
+</script>
+
+<textarea id="text2" class="deneme">
+function search(root, w)
+{
+  // buraya yaz
+  return false
+}
+print search(root, "card")     // deneme çağrısı
+</textarea>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="en">
+function search(root, w)
+{
+  // write here
+  return false
+}
+print search(root, "card")     // a trial call
+</script>
+<script type="text/plain" class="code-variant" data-for="text2" data-lang="de">
+function search(root, w)
+{
+  // hier schreiben
+  return false
+}
+print search(root, "card")     // ein Probeaufruf
+</script>
+
+<ol class="ex-hints" data-lang="tr"><li>Kökten başla ve kelimenin harflerini sırayla izle; bir harfin çocuğu <code>p.children[w[i] - 'a']</code>.</li><li>Yolda bir çocuk <code>null</code> ise kelime yoktur.</li><li>Yolun sonuna gelince <code>true</code> değil, <code>p.isEnd</code> döndür.</li></ol>
+<ol class="ex-hints" data-lang="en"><li>Start at the root and follow the letters of the word; the child of a letter is <code>p.children[w[i] - 'a']</code>.</li><li>If a child on the way is <code>null</code>, the word is not there.</li><li>At the end of the path return <code>p.isEnd</code>, not <code>true</code>.</li></ol>
+<ol class="ex-hints" data-lang="de"><li>Beginne an der Wurzel und folge den Buchstaben des Wortes; das Kind eines Buchstabens ist <code>p.children[w[i] - 'a']</code>.</li><li>Ist ein Kind unterwegs <code>null</code>, fehlt das Wort.</li><li>Am Ende des Pfades gib <code>p.isEnd</code> zurück, nicht <code>true</code>.</li></ol>
+
+<script type="application/json" id="exercise">
+{
+ "block": 2,
+ "test": "",
+ "expect": [
+  [
+   "search(root, \"card\")",
+   true,
+   "\"card\"",
+   "\"card\"",
+   "\"card\""
+  ],
+  [
+   "search(root, \"cat\")",
+   true,
+   "\"cat\"",
+   "\"cat\"",
+   "\"cat\""
+  ],
+  [
+   "search(root, \"ca\")",
+   false,
+   "\"ca\": yalnızca önek",
+   "\"ca\": only a prefix",
+   "\"ca\": nur ein Präfix"
+  ],
+  [
+   "search(root, \"cart\")",
+   false,
+   "\"cart\": yol kopuyor",
+   "\"cart\": the path breaks",
+   "\"cart\": der Pfad bricht ab"
+  ],
+  [
+   "search(root, \"\")",
+   false,
+   "Boş kelime: kök bir kelime sonu değil",
+   "The empty word: the root is not a word end",
+   "Das leere Wort: die Wurzel ist kein Wortende"
+  ]
+ ]
+}
+</script>
+<script type="text/plain" id="ex-solution">
+function search(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)
+    {
+      return false
+    }
+    p = p.children[k]
+  }
+  return p.isEnd
+}
+print search(root, "card")
+</script>
+</main>
+
+<script src="js/grammar.js"></script> <!-- the parser, compiled from grammer.pegjs (npm run build:grammar) -->
+<script src="js/codelang.js"></script> <!-- C++ <-> Düğüm -->
+<script src="js/layout.js"></script>
+<script src="vendor/codemirror-5.25.2/codemirror.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/javascript/javascript.js"></script>
+<script src="vendor/codemirror-5.25.2/mode/clike/clike.js"></script>
+<script src="vendor/codemirror-5.25.2/addon/edit/closetag.js"></script>
+<script src="js/addon/active-line.js"></script>
+<script src="js/addon/closebrackets.js"></script>
+<script src="js/editorSettings.js"></script>
+<script src="js/paper.js"></script>
+<script type="text/paperscript" src="js/linkedlist.js" canvas="myCanvas0"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/classroom.js"></script>
+<script src="js/exercise-compare.js"></script>
+<script src="js/exercise.js"></script>
+</body>
+</html>

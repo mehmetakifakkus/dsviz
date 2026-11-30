@@ -99,7 +99,9 @@
 		]},
 		{ group: {tr: 'Metinler ve Trie', en: 'Strings and tries', de: 'Zeichenketten und Tries'}, items: [
 			['palindrome.html', {tr: 'Palindrom: iki uçtan karşılaştırma', en: 'Palindrome: comparing from both ends', de: 'Palindrom: von beiden Enden vergleichen'}],
-			['anagram.html', {tr: 'Anagram: harf sayaçları', en: 'Anagram: letter counters', de: 'Anagramm: Buchstabenzähler'}]
+			['anagram.html', {tr: 'Anagram: harf sayaçları', en: 'Anagram: letter counters', de: 'Anagramm: Buchstabenzähler'}],
+			['trie.html', {tr: 'Trie: ekleme ve arama', en: 'Trie: insert and search', de: 'Trie: einfügen und suchen'}],
+			['autocomplete.html', {tr: 'Trie ile otomatik tamamlama', en: 'Autocomplete with a trie', de: 'Autovervollständigung mit einem Trie'}]
 		]},
 		{ group: {tr: 'Graflar', en: 'Graphs', de: 'Graphen'}, items: [
 			['graph.html', {tr: 'Komşuluk listesi, BFS ve DFS', en: 'Adjacency lists, BFS and DFS', de: 'Adjazenzlisten, BFS und DFS'}],
@@ -129,7 +131,8 @@
 			['exIsSorted.html', {tr: 'Liste sıralı mı?', en: 'Is the list sorted?', de: 'Ist die Liste sortiert?'}],
 			['exHasCycle.html', {tr: 'Listede döngü var mı?', en: 'Does the list have a cycle?', de: 'Hat die Liste einen Zyklus?'}],
 			['exPalindrome.html', {tr: 'Palindrom mu?', en: 'Is it a palindrome?', de: 'Ist es ein Palindrom?'}],
-			['exAnagram.html', {tr: 'Anagram mı?', en: 'Is it an anagram?', de: 'Ist es ein Anagramm?'}]
+			['exAnagram.html', {tr: 'Anagram mı?', en: 'Is it an anagram?', de: 'Ist es ein Anagramm?'}],
+			['exTrieSearch.html', {tr: "Trie'de kelime ara", en: 'Search a word in a trie', de: 'Ein Wort im Trie suchen'}]
 		]}
 	];
 

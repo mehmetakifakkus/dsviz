@@ -13,9 +13,9 @@ const progress = page => page.evaluate(() => JSON.parse(localStorage.getItem('ds
 const check = page => page.locator('.ex-check').click();
 const planLink = (plan, file, i) => '/' + file + '#plan=' + Buffer.from(JSON.stringify(plan)).toString('base64url') + '&i=' + i;
 
-test('there are eighteen exercises and the menu lists them', () => {
+test('there are nineteen exercises and the menu lists them', () => {
 	expect(FILES).toEqual(['exAnagram.html', 'exAppend.html', 'exArrayMax.html', 'exBinarySearch.html', 'exBubbleSort.html', 'exDedupe.html', 'exGridPaths.html', 'exHasCycle.html', 'exIsSorted.html',
-		'exLength.html', 'exMiddle.html', 'exPalindrome.html', 'exPascal.html', 'exReverse.html', 'exRowSum.html', 'exStack.html', 'exTreeHeight.html', 'exTreeSum.html']);
+		'exLength.html', 'exMiddle.html', 'exPalindrome.html', 'exPascal.html', 'exReverse.html', 'exRowSum.html', 'exStack.html', 'exTreeHeight.html', 'exTreeSum.html', 'exTrieSearch.html']);
 });
 
 for (const file of FILES) {
@@ -527,5 +527,19 @@ test("texts: after a check the page's own run still draws the text strips", asyn
 		seen = (await page.evaluate(() => window.dsvState().texts)).length > 0;
 	}
 	expect(seen).toBe(true);
+	expect(problems).toEqual([]);
+});
+
+test('trie search: a search that forgets isEnd is caught, and a check leaves the drawn trie as it was', async ({ page }) => {
+	const problems = await openPage(page, 'exTrieSearch.html');
+	await page.locator('button.dsv-run').nth(0).click();
+	await skipToEnd(page);
+	const before = (await page.evaluate(() => window.dsvState())).trie;
+	expect(before.nodes.length).toBeGreaterThan(1);
+	await setStudent(page, "function search(root, w)\n{\n  var p = root\n  for(var i = 0; i < w.length; i++)\n  {\n    var k = w[i] - 'a'\n    if(p.children[k] == null)\n      return false\n    p = p.children[k]\n  }\n  return true\n}\n");
+	await check(page);
+	await expect(page.locator('.ex-result.bad')).toBeVisible();
+	await expect(page.locator('.ex-result')).toContainText('"ca"');
+	expect((await page.evaluate(() => window.dsvState())).trie).toEqual(before);
 	expect(problems).toEqual([]);
 });

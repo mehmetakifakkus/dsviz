@@ -88,6 +88,7 @@ function evaluateCommand(){
 	function written(v){
 		if(v && v.dsvText) return '"' + v.value + '"';
 		if(v && v.dsvChar) return "'" + v.ch + "'";
+		if(v && v.dsvTrie && window.dsvFormat) return window.dsvFormat(v);
 		return null;
 	}
 
