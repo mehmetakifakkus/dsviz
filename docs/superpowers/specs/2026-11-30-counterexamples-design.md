@@ -25,7 +25,7 @@ Bugün her alıştırmada 3–6 sabit gizli test var; bunları tutturan ama gene
 ## Anti-hedefler (çalışsa bile başarısızlık sayılır)
 
 - Doğru bir çözüme yanlış karşı örnek göstermek. Örnek çözümün kendisi ve her alıştırma için bilinen doğru çözümler arama boyunca hiç karşı örnek vermemeli.
-- Kontrolün hissedilir biçimde yavaşlaması ya da sekmenin donması (sınır: en çok 400 girdi ve yaklaşık 1 saniye; hangisi önce dolarsa).
+- Sekmenin donması ya da öğrencinin ne olduğunu anlamadan beklemesi. Arama parçalar hâlinde çalışır ve bir **yükleniyor ekranı** gösterir (kullanıcı kararı: makul süreler beklenebilir). Sınır: en çok 2000 girdi ve yaklaşık 5 saniye; hangisi önce dolarsa.
 - Aramanın öğrencinin kendi çizimini, değişkenlerini ya da çıktı panelini bozması (mevcut "sessiz çalıştırma" kuralı).
 - Gizli test kodunun açığa çıkması: `test` kodu (`build(4)`, `d1`, `load1()` gibi) ve hangi girdinin hangi gizli teste ait olduğu hiçbir yerde görünmez. Aramanın bulduğu girdi açıkça gösterilir; bu girdinin bir sabit testin girdisiyle aynı olması (boş liste, `""`, tek düğüm gibi en küçük girdiler kaçınılmaz olarak ortaktır) sorun değildir ve ayıklanmaz.
 
@@ -69,7 +69,8 @@ Henüz değil.
 - Her girdi için: girdi kurulur → örnek çözüm çalışır → sonuç alınır; girdi **yeniden** kurulur → öğrencinin fonksiyonu çalışır → sonuç alınır. (Fonksiyonlar girdiyi değiştirebilir; ikisi de taze girdi görür.)
 - Karşılaştırma, sabit testlerdeki gibi JSON metni üzerinden (`walk(...)` ile liste, `Array.from` ile dizi).
 - Örnek çözümün kendisi bir girdide hata verirse o girdi atlanır (alıştırmanın tanım alanı dışında sayılır); bu, yazar hatasını öğrenciye yansıtmamak içindir ve testlerde her alıştırma için "çözüm hiçbir girdide hata vermez" denetlenir.
-- Sınır: en çok 400 girdi, en çok ~1000 ms; dolunca arama biter (karşı örnek yok sayılır).
+- Sınır: en çok 2000 girdi, en çok ~5000 ms; dolunca arama biter (karşı örnek yok sayılır).
+- Arama eşzamansızdır: kısa dilimlerle (~40 ms) çalışır, dilimler arasında tarayıcıya nefes aldırır. Bu sırada alıştırmanın kod ve çizim kartlarının üstünde bir yükleniyor ekranı durur: "Karşı örnek aranıyor… 120 / 400" ve bir ilerleme çubuğu; ekran tıklamaları keser (Kontrol et ve Çalıştır arama bitene kadar kullanılamaz), `aria-busy` ile duyurulur. Arama 300 ms'den kısa sürerse ekran hiç görünmez (titreme olmasın).
 - Öğrencinin kodundaki sonsuz döngü ve derin özyineleme motorun mevcut sınırlarına takılır (1000 tur, 200 çağrı) ve hata olarak sayılır.
 
 ### Örnek çözümün çalıştırılması
@@ -125,7 +126,7 @@ Sayfadaki JSON'a eklenir:
 | exTreeSum | `treeSum($t)` | tree ≤4 |
 | exTrieSearch | `search($root, $w)` | trie kümeleri, text ab ≤3 |
 
-Sınırların son değerleri kurucunun: toplam girdi sayısı 400'ü geçmeyecek ve bilinen tipik yanlış çözümler yakalanacak biçimde.
+Sınırların son değerleri kurucunun: alıştırma başına toplam girdi sayısı 2000'i geçmeyecek, doğru çözümde arama tipik bir bilgisayarda 2 saniyenin altında bitecek ve bilinen tipik yanlış çözümler yakalanacak biçimde.
 
 ## Kısıtlar
 
@@ -139,7 +140,7 @@ Sınırların son değerleri kurucunun: toplam girdi sayısı 400'ü geçmeyecek
 - Her alıştırma için: örnek çözüm arama boyunca karşı örnek vermez ve hiçbir girdide hata vermez; dört kod dilinde de geçer.
 - Her alıştırma için en az bir "sabit testleri geçen ama yanlış" çözüm: arama onu yakalar ve beklenen en küçük karşı örneği verir (ör. palindromda yalnızca ilk ve son iki harfe bakan kod; `reverse`'te 4 düğüme özel kod; `findMax`'te ilk hücreyi atlayan kod).
 - Hata veren ve sonsuz döngüye giren öğrenci kodu karşı örnek olarak raporlanır; sekme donmaz.
-- Arama 400 girdi / ~1 sn sınırına uyar; kontrolden sonra sayfanın kendi çizimi aynıdır.
+- Arama 2000 girdi / ~5 sn sınırına uyar; arama sürerken yükleniyor ekranı görünür ve düğmeler kullanılamaz, bitince kalkar; kontrolden sonra sayfanın kendi çizimi aynıdır.
 - "Bu girdide izle": animasyon adımları oluşur, çizimde girdi görünür, düzenleyicideki kod değişmez.
 - Deneme geçmişi ve sınıf gönderimi karşı örneği içerir; gizli test kodu (`build`, `load1`, `d1`…) hiçbir yerde görünmez (mevcut gizlilik testinin biçimi).
 - Belirlenimcilik: aynı kod iki kontrolde aynı karşı örneği verir.
@@ -162,4 +163,5 @@ Sınırların son değerleri kurucunun: toplam girdi sayısı 400'ü geçmeyecek
 6. "Bu girdide izle" düğmesi eklenir; yalnızca son kontrolde.
 7. Pascal ve ızgarada yol sayısı kapsam dışı.
 8. Aramanın gösterdiği girdi bir sabit testin girdisiyle aynı olabilir; ayıklanmaz. Gizli kalan şey gizli test kodu ve etiket–girdi eşleşmesidir.
+10. Yükleniyor ekranı ve gevşek süre sınırı (2000 girdi / 5 sn) kullanıcının isteğidir; arama parçalı çalışır.
 9. Karşı örnek kayıtta da ilk öğedir (geçmiş özeti ve öğretmen listesi onu gösterir); buna dayanan birkaç mevcut test güncellenir.
