@@ -506,3 +506,21 @@ boolean e = same(w, "xyz");
 	}
 	expect(problems).toEqual([]);
 });
+
+test('a comparison of two names is a value in a declaration, an assignment and a return', () => {
+	expect(parse('var same = a == b\n')[0]).toMatchObject({ type: 'declaration', lhs: 'same', rhs: '__eq(a, b)' });
+	expect(parse('same = (a == b)\n')[0]).toMatchObject({ type: 'assignment', lhs: 'same', rhs: '(__eq(a, b))' });
+	expect(parse('var other = a != b\n')[0].rhs).toBe('!__eq(a, b)');
+	expect(parse('function f(a, b)\n{\n  return a == b\n}\n')[0].body[0].text).toBe('__eq(a, b)');
+});
+
+test('the Java view reads a letter of a String inside brackets with charAt', () => {
+	const w = loadCodeLang();
+	const html = fs.readFileSync(path.join(ROOT, 'anagram.html'), 'utf8');
+	const code = [...html.matchAll(/<textarea id="(\w+)" class="deneme">\n?([\s\S]*?)<\/textarea>/g)].map(m => m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+	const java = w.dsvCode.toJava(code).join('\n');
+	expect(java).toContain("count[a.charAt(i) - 'a'] = count[a.charAt(i) - 'a'] + 1;");
+	expect(java).not.toMatch(/\b[ab]\[/);
+	const [nested] = w.dsvCode.toJava(['var s = "ab"\nvar t = "ba"\nvar i = 0\nvar c = s[t[i] - \'a\']\n']);
+	expect(nested).toContain("char c = s.charAt(t.charAt(i) - 'a');");
+});

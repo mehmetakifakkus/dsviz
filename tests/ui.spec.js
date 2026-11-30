@@ -1335,3 +1335,47 @@ test.describe('texts', () => {
 		expect(problems).toEqual([]);
 	});
 });
+
+test('the command prompt shows texts and letters as they are written', async ({ page }) => {
+	const problems = await openPage(page, 'index.html');
+	await runCode(page, 'var s = "kayak"\n');
+	await page.locator('.tab[data-tab="tab-command"]').click();
+	await page.keyboard.type('s');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#output')).toHaveText('"kayak"');
+	await page.keyboard.type('s[1]');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#output')).toHaveText("'a'");
+	await page.keyboard.type('t = "xy"');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#output')).toHaveText('"xy"');
+	expect(problems).toEqual([]);
+});
+
+test('a text local declared in a function moves the drawing under it down', async ({ page }) => {
+	const problems = await openPage(page, 'index.html');
+	await runCode(page, 'var head = new Node(1)\nhead.next = new Node(2)\nfunction f()\n{\n  var w = "abc"\n  var c = w[0]\n  return c\n}\nvar r = f()\n');
+	let ok = false;
+	while (await page.locator('.dsv-player button[title="Geri adım"]').isEnabled()) {
+		await page.locator('.dsv-player button[title="Geri adım"]').click();
+		const s = await page.evaluate(() => window.dsvState());
+		if (s.texts.length) {
+			expect(s.nodesTop).toBeGreaterThanOrEqual(s.drawingTop);   // the nodes are under the strip, not on it
+			ok = true;
+		}
+	}
+	expect(ok).toBe(true);
+	expect(problems).toEqual([]);
+});
+
+test('running a block again forgets which names were read as texts', async ({ page }) => {
+	const problems = await openPage(page, 'index.html');
+	await runCode(page, "var s = \"ab\"\nvar c = s[0]\nvar count = new Array(26)\ncount[s[0] - 'a'] = 1\n");
+	expect((await page.evaluate(() => window.dsvState())).texts.length).toBe(1);
+	await runBlock(page, 0);                                           // the page starts again from its own code
+	await runCode(page, 'var s = "ab"\nvar count = new Array(26)\ncount[0] = 1\n');
+	const st = await page.evaluate(() => window.dsvState());
+	expect(st.texts).toEqual([]);
+	expect(st.arrays.find(a => a.name === 'count').letters).toBe(false);
+	expect(problems).toEqual([]);
+});

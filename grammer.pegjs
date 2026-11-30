@@ -275,7 +275,7 @@ init_declarator
 
 // ok = a == b, found = p != null && p.data > 3: a condition as a value (true / false)
 bool_expression
- = c:condition &{ return /(==|!=|<|>|&&|\|\||!|\bnot\b|\band\b|\bor\b|değil)/.test(c.text); } { return {type: 'expression', text: c.text}; }
+ = c:condition &{ return /(==|!=|<|>|&&|\|\||!|\bnot\b|\band\b|\bor\b|değil|__eq\()/.test(c.text); } { return {type: 'expression', text: c.text}; }
 
 // print "toplam: " + sum     (the parts after the first one must be joined with +)
 print_statement = _ "print" !idChar _ first:print_item rest:( _ '+' _ print_item)* _ comment? _ nl {

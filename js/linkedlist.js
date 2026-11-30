@@ -47,6 +47,7 @@ var frames = [];          // the calls that are running, innermost last
 var frameCounter = 0;
 var NO_FRAME = Object.create(null);
 var compiledExpressions = {};
+var evaluating = '';        // the code evalExpr is running
 
 function currentFrame(){
 	return frames.length ? frames[frames.length - 1] : null;
@@ -57,8 +58,11 @@ function evalExpr(code){
 	var compiled = compiledExpressions[code];
 	if(!compiled) // the newline keeps a trailing // comment from swallowing the ')'
 		compiled = compiledExpressions[code] = new Function('__frame', 'with(__frame){ return (' + code + '\n); }');
-	var frame = currentFrame();
-	var value = compiled(frame ? frame.vars : NO_FRAME);
+	var frame = currentFrame(), outer = evaluating;
+	evaluating = code;   // array reads check whether their index came from a letter (count[c - 'a'])
+	var value;
+	try { value = compiled(frame ? frame.vars : NO_FRAME); }
+	finally { evaluating = outer; }
 	if(typeof value === 'number' && value !== value && /-\s*"[^"\\]"|"[^"\\]"\s*-/.test(code)) // s[i] - "a": NaN
 		throw ownError(currentLine, 'eCharQuotes');
 	return kept(value);
@@ -298,6 +302,8 @@ function makeArray(n){
 	allArrays.push(a);
 	// the program reads cells through this proxy: the cells a step read are the ones it compared
 	return window.Proxy ? new Proxy(a, {get: function(target, prop){
+		if(typeof prop === 'string' && /^-?\d+$/.test(prop) && !validIndex(Number(prop), target.length) && /__chr\(/.test(evaluating))
+			throw ownError(currentLine, 'eLetterRange', {value: prop});   // count[c - 'a'] with a letter outside a to z
 		if(typeof prop === 'string' && prop.charCodeAt(0) >= 48 && prop.charCodeAt(0) <= 57)
 			cellReads.push({visual: target.visual, index: Number(prop)});
 		return target[prop];
@@ -399,7 +405,7 @@ function makeText(value){
 			if(typeof prop === 'string' && /^-?\d+(\.\d+)?$/.test(prop)){
 				var i = Number(prop);
 				if(!validIndex(i, value.length))
-					throw ownError(currentLine, 'eTextIndex', {name: target.dsvName || '', i: prop, n: value.length, last: value.length - 1});
+					throw ownError(currentLine, value.length ? 'eTextIndex' : 'eTextEmpty', {i: prop, n: value.length, last: value.length - 1});
 				cellReads.push({text: proxy, index: i});
 				return charOf(value.charAt(i));
 			}
@@ -433,7 +439,8 @@ window.__toChar = function(n){
 };
 // a == b: like JavaScript's ==, but two whole texts are not compared (Java would need equals)
 window.__eq = function(a, b){
-	if(isText(a) && isText(b))
+	var whole = function(x){ return isText(x) || isChar(x) || typeof x === 'string'; };
+	if((isText(a) && whole(b)) || (isText(b) && whole(a)))
 		throw ownError(currentLine, 'eTextEquals');
 	return a == b;
 };
@@ -1524,6 +1531,7 @@ function layout(tidy){
 	for(i=0; i < shown.length; i++){
 		var node = shown[i];
 		var target = new Point(COL_X0 + (node.cell.col - minCol) * colWidth, ROW_Y0 + topOffset() + (node.cell.row - minRow) * rowH());
+		node.layoutTarget = target;
 
 		if(!node.boxDraw){                     // a new node: appears in place
 			node.position = target;
@@ -1941,8 +1949,10 @@ function showValue(name, value, scope){
 	}
 	if(isArray(value) || value === true || value === false || isText(value) || isChar(value))
 		value = formatValue(value);
-	if(scope)
+	if(scope){
 		setFrameVar(scope.id, name, formatValue(value), value === null, false, raw);
+		refreshArrays();   // a local text may add its strip over the drawing
+	}
 	else
 		showVariable(name, value);
 }
@@ -3375,6 +3385,8 @@ function resetProgram(){
 	heapRequested = false;
 	indexUses = {};
 	gridColUses = {};
+	subscripted = {};
+	letterArrays = {};
 	currentLine = null;
 
 	player.steps = [];
@@ -3414,6 +3426,8 @@ window.dsvState = function(){
 			        heap: heapLevels(a) ? a.visual.cells.slice(0, heapUsed(a)) : null, // the cells drawn as a tree
 			        graph: a.visual.graphCol !== undefined ? graphState(a) : null};    // the graph drawn beside the chains
 		}),
+		nodesTop: Math.min.apply(null, allNodes.filter(function(n){ return n.shown && n.layoutTarget; }).map(function(n){ return n.layoutTarget.y; }).concat([Infinity])),
+		drawingTop: ROW_Y0 + topOffset(),
 		texts: textStrips().map(function(strip){ return {name: strip.name, value: strip.value, reads: stripReads(strip), markers: stripMarkers(strip)}; }),
 		bands: (function(){ var top = ROW_TOP; return layoutArrays().map(function(a){ var b = [a.visual.name, top, rowBand(a)]; top = top + rowBand(a); return b; }); })(),
 		heights: allNodes.filter(function(n){ return n.shown && n.shownHeight !== undefined; }).map(function(n){ return [n.shownData, n.shownHeight]; }),

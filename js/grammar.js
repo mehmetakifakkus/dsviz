@@ -206,7 +206,7 @@ window.dsvParser = (function() {
             else
                 return {'lhs': left, 'rhs': exp.text};
         },
-        peg$c85 = function(c) { return /(==|!=|<|>|&&|\|\||!|\bnot\b|\band\b|\bor\b|değil)/.test(c.text); },
+        peg$c85 = function(c) { return /(==|!=|<|>|&&|\|\||!|\bnot\b|\band\b|\bor\b|değil|__eq\()/.test(c.text); },
         peg$c86 = function(c) { return {type: 'expression', text: c.text}; },
         peg$c87 = "print",
         peg$c88 = { type: "literal", value: "print", description: "\"print\"" },

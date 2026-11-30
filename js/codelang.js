@@ -352,17 +352,21 @@
 				});
 				if(!java)
 					return part;
-				var out = '', i = 0, re = new RegExp('(^|[^' + ID + '.])(' + NAME + ')\\s*\\[', 'g'), m;
-				while((m = re.exec(part))){
-					var open = m.index + m[0].length - 1, end = closing(part, open);
-					if(typeIn(m[2]) !== 'string' || end < 0) continue;
-					out += part.slice(i, m.index) + m[1] + m[2] + '.charAt(' + part.slice(open + 1, end) + ')';
-					i = end + 1;
-					re.lastIndex = end + 1;
-				}
-				part = out + part.slice(i);
-				return part.replace(/(^|[^A-Za-z0-9_.])char\s*\(/g, '$1(char)(');
+				return charAts(part).replace(/(^|[^A-Za-z0-9_.])char\s*\(/g, '$1(char)(');
 			});
+		}
+		// s[i] -> s.charAt(i) for a text s, also inside the brackets of another index (count[a[i] - 'a'])
+		function charAts(part){
+			var out = '', i = 0, re = new RegExp('(?<![' + ID + '.])(' + NAME + ')\\s*\\[', 'g'), m;
+			while((m = re.exec(part))){
+				var open = m.index + m[0].length - 1, end = closing(part, open);
+				if(end < 0) break;
+				if(typeIn(m[1]) !== 'string') continue;   // the search goes on inside the brackets
+				out += part.slice(i, m.index) + m[1] + '.charAt(' + charAts(part.slice(open + 1, end)) + ')';
+				i = end + 1;
+				re.lastIndex = end + 1;
+			}
+			return out + part.slice(i);
 		}
 		var lines = [], starts = [];
 		blocks.forEach(function(code){
