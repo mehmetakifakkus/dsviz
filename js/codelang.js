@@ -110,8 +110,14 @@
 			if(java)
 				return part;
 			return part.replace(/\bnull\b/g, 'nullptr')
-				.replace(new RegExp('([' + ID + '\\])])\\.(?=[A-Za-z_])', 'g'), '$1->'); // p.next -> p->next (not 2.5)
+				.replace(new RegExp('([' + ID + '\\])])\\.(?=[A-Za-z_])(?!length\\(\\))', 'g'), '$1->'); // p.next -> p->next (not 2.5, not s.length())
 		});
+	}
+
+	// the parser's JavaScript of an expression back to the code it was written as ('a', char(...))
+	function writtenCode(code){
+		return String(code).replace(/__(?:chr|code)\(("(?:[^"\\]|\\.)*")\)/g, function(m, lit){ return "'" + JSON.parse(lit) + "'"; })
+		                   .replace(/__toChar\(/g, 'char(');
 	}
 
 	// ---------- types of Düğüm expressions ----------
@@ -133,6 +139,9 @@
 		if(/^(new\s+)?Node\s*\(/.test(s) && closing(s, s.indexOf('(')) === s.length - 1) return 'Node*';
 		if(/^new\s+(Array|Dizi)\s*\(/.test(s)) return 'array';
 		if(/^(true|false|doğru|yanlış)$/.test(s)) return 'bool';
+		if(/^"(?:[^"\\]|\\.)*"$/.test(s)) return 'string';
+		if(/^'(?:\\.|[^'\\])'$/.test(s)) return 'char';
+		if(/^char\s*\(/.test(s) && closing(s, s.indexOf('(')) === s.length - 1) return 'char';
 		var bare = outsideStrings(s, function(p){ return p; }).replace(/"(?:[^"\\]|\\.)*"/g, '""');
 		if(/(==|!=|<=|>=|&&|\|\||(^|[^<>=!])[<>](?!=)|^!|\bnot\b|\band\b|\bor\b|\bdeğil\b)/.test(bare)) return 'bool';
 		if(/^-?\d+$/.test(s)) return 'int';
@@ -140,9 +149,12 @@
 		var parts = splitTop(s, '+').length > 1 || splitTop(s, '-').length > 1 || splitTop(s, '*').length > 1 ||
 		            splitTop(s, '/').length > 1 || splitTop(s, '%').length > 1;
 		if(parts){
+			// k + c, "x" + s: a sum with a text in it is a text
+			if(splitTop(s, '+').length > 1 && splitTop(s, '+').some(function(p){ return typeOf(p, lookup, funcs) === 'string'; })) return 'string';
 			if(/\d\.\d/.test(bare)) return 'double';
 			return 'int';
 		}
+		if(/\.length\s*$/.test(s)) return 'int';
 		if(POINTER_FIELDS.test(s)) return 'Node*';
 		if(NUMBER_FIELDS.test(s)) return 'int';
 		if(new RegExp('^' + NAME + '$').test(s)) return lookup(s);
@@ -155,6 +167,7 @@
 		var index = new RegExp('^(' + NAME + ')\\s*\\[').exec(s);
 		if(index && closing(s, s.indexOf('[')) === s.length - 1){
 			var t = lookup(index[1]);
+			if(t === 'string') return 'char';   // s[i]: a letter of a text
 			return t && t.indexOf('arr:') === 0 ? t.slice(4) : undefined;
 		}
 		return undefined;
@@ -271,7 +284,7 @@
 					var text = typeof info === 'string' ? info : '';
 					// a parameter used as a node is a pointer
 					if(fn && funcs[fn]) funcs[fn].params.forEach(function(p){
-						var used = new RegExp('(^|[^' + ID + '.])' + p + '\\s*(\\.|[!=]=\\s*null)').test(text) ||
+						var used = new RegExp('(^|[^' + ID + '.])' + p + '\\s*(\\.(?!length\\b)|[!=]=\\s*null)').test(text) ||
 						           new RegExp('null\\s*[!=]=\\s*' + p + '(?![' + ID + '])').test(text);
 						if(used) funcs[fn].vars[p] = 'Node*';
 					});
@@ -316,6 +329,8 @@
 	function langType(t, lang){
 		if(t === 'Node*' || t === 'null') return lang === 'java' ? 'Node' : 'Node*';
 		if(t === 'bool') return lang === 'java' ? 'boolean' : 'bool';
+		if(t === 'string') return lang === 'java' ? 'String' : 'string';
+		if(t === 'char') return 'char';
 		if(t === 'double') return t;
 		return 'int';
 	}
@@ -327,8 +342,28 @@
 
 	function toLang(blocks, lang){
 		var java = lang === 'java';
-		var exprCpp = function(s){ return exprIn(s, lang); };
+		var exprCpp = function(s){ return exprIn(textOps(s), lang); };
 		var cppType = function(t){ return langType(t, lang); };
+		// s.length is s.length() in both; in Java s[i] is s.charAt(i) and char(x) is (char)(x)
+		function textOps(code){
+			return outsideStrings(code, function(part){
+				part = part.replace(new RegExp('(^|[^' + ID + '.])(' + NAME + ')\\.length\\b(?!\\s*\\()', 'g'), function(m, before, name){
+					return typeIn(name) === 'string' ? before + name + '.length()' : m;
+				});
+				if(!java)
+					return part;
+				var out = '', i = 0, re = new RegExp('(^|[^' + ID + '.])(' + NAME + ')\\s*\\[', 'g'), m;
+				while((m = re.exec(part))){
+					var open = m.index + m[0].length - 1, end = closing(part, open);
+					if(typeIn(m[2]) !== 'string' || end < 0) continue;
+					out += part.slice(i, m.index) + m[1] + m[2] + '.charAt(' + part.slice(open + 1, end) + ')';
+					i = end + 1;
+					re.lastIndex = end + 1;
+				}
+				part = out + part.slice(i);
+				return part.replace(/(^|[^A-Za-z0-9_.])char\s*\(/g, '$1(char)(');
+			});
+		}
 		var lines = [], starts = [];
 		blocks.forEach(function(code){
 			starts.push(lines.length);
@@ -368,6 +403,7 @@
 		function printStatement(code){
 			var items;
 			try { items = window.dsvParser.parse(code + '\n')[0].list; } catch(e) { items = null; }
+			if(items) items.forEach(function(it){ if(it.subtype !== 'string') it.text = writtenCode(it.text); });
 			if(java){ // "+" joins text in Java: a sum inside goes in parentheses
 				if(!items) return 'System.out.println(' + exprCpp(code.replace(/^print\s+/, '')) + ')';
 				return 'System.out.println(' + items.map(function(it){
@@ -671,6 +707,7 @@
 
 			code = outsideStrings(code, function(part){
 				return part.replace(/->/g, '.').replace(/\bnullptr\b|\bNULL\b/g, 'null').replace(/\bstd::/g, '')
+				           .replace(/\.length\s*\(\s*\)/g, '.length')
 				           .replace(/\bfloor\s*\(/g, 'taban(').replace(/\bceil\s*\(/g, 'tavan(')
 				           .replace(/\bsqrt\s*\(/g, 'karekök(').replace(/\babs\s*\(/g, 'mutlak(');
 			});
@@ -713,13 +750,13 @@
 			else if((m = /^(\s*(?:\}\s*)?(?:else\s+)?for\s*\(\s*)(?:const\s+)?(?:int|long|double|float|bool|auto|Node\s*\*)\s*\**\s*/.exec(code)))
 				code = m[1] + 'var ' + code.slice(m[0].length);
 			else if((m = DECL.exec(code)) && /^[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*\s*([=,\[]|$)/.test(m[4])){
-				var pointer = m[2] === 'Node' || m[3].length > 0;
+				var pointer = m[2] === 'Node' || m[3].length > 0, text = m[2] === 'string';
 				var decls = splitTop(m[4], ',').map(function(d){
 					d = d.trim().replace(/^\*+\s*/, '');
 					var arr = new RegExp('^(' + NAME + ')\\s*\\[([^\\]]*)\\](?:\\s*\\[([^\\]]*)\\])?\\s*$').exec(d);
 					if(arr) return arr[1] + ' = new Array(' + arr[2].trim() + (arr[3] !== undefined ? ', ' + arr[3].trim() : '') + ')';   // int g[3][4]: a matrix
 					if(/=/.test(d)) return d;
-					return d + (pointer ? ' = null' : ' = 0');
+					return d + (pointer ? ' = null' : text ? ' = ""' : ' = 0');
 				});
 				code = m[1] + 'var ' + decls.join(', ');
 			}
@@ -729,10 +766,22 @@
 
 	// ---------- Java -> Düğüm (before running) ----------
 
-	var JTYPE = '(?:void|int|long|short|double|float|boolean|char|Node)';
+	var JTYPE = '(?:void|int|long|short|double|float|boolean|char|String|Node)';
 	var JMOD = '(?:(?:public|private|protected|static|final)\\s+)*';
 	var JDECL = new RegExp('^(\\s*)' + JMOD + '(' + JTYPE + ')\\s*((?:\\[\\s*\\]){0,2})\\s*(' + NAME + '[\\s\\S]*)$');
 	var JFUNC = new RegExp('^(\\s*)' + JMOD + '(' + JTYPE + ')\\s*(?:\\[\\s*\\])?\\s*(' + NAME + ')\\s*\\(([^()]*)\\)\\s*([\\s\\S]*)$');
+
+	// s.charAt(i) -> s[i]
+	function charAtBack(part){
+		var re = /\.charAt\s*\(/g, m;
+		while((m = re.exec(part))){
+			var open = m.index + m[0].length - 1, end = closing(part, open);
+			if(end < 0) break;
+			part = part.slice(0, m.index) + '[' + part.slice(open + 1, end) + ']' + part.slice(end + 1);
+			re.lastIndex = m.index;
+		}
+		return part;
+	}
 
 	function fromJava(text){
 		var inNodeClass = false, hasMain = false, depth = 0, wrappers = [];
@@ -772,9 +821,11 @@
 			code = outsideStrings(code, function(part){
 				return part.replace(/\bMath\.floor\s*\(/g, 'taban(').replace(/\bMath\.ceil\s*\(/g, 'tavan(')
 				           .replace(/\bMath\.sqrt\s*\(/g, 'karekök(').replace(/\bMath\.abs\s*\(/g, 'mutlak(')
+				           .replace(/\.length\s*\(\s*\)/g, '.length').replace(/\(\s*char\s*\)\s*\(/g, 'char(')
 				           .replace(/\bnew\s+(?:Node|int|long|double|boolean)\s*\[([^\]]*)\]\s*\[([^\]]*)\]/g, 'new Array($1, $2)')   // new int[3][4]: a matrix
 				           .replace(/\bnew\s+(?:Node|int|long|double|boolean)\s*\[([^\]]*)\]/g, 'new Array($1)');
 			});
+			code = outsideStrings(code, charAtBack);
 			code = trimRight(code).replace(/;\s*$/, '');
 
 			var pieces = /^\s*(?:\}\s*)?(?:else\s+)?for\s*\(/.test(code) ? [code] : splitTop(code, ';');
@@ -810,11 +861,11 @@
 			else if((m = /^(\s*(?:\}\s*)?(?:else\s+)?for\s*\(\s*)(?:final\s+)?(?:int|long|double|float|boolean|Node)\s*/.exec(code)))
 				code = m[1] + 'var ' + code.slice(m[0].length);
 			else if((m = JDECL.exec(code)) && /^[A-Za-z_şğçöüıŞĞÇÖÜİ][A-Za-z0-9_şğçöüıŞĞÇÖÜİ]*\s*(?:\[\s*\]\s*){0,2}([=,]|$)/.test(m[4])){
-				var reference = m[2] === 'Node' || m[3].length > 0;
+				var reference = m[2] === 'Node' || m[3].length > 0, jtext = m[2] === 'String';
 				var decls = splitTop(m[4], ',').map(function(d){
 					d = d.trim().replace(new RegExp('^(' + NAME + ')\\s*\\[\\s*\\]'), '$1'); // int s[] = ...
 					if(/=/.test(d)) return d;
-					return d + (reference ? ' = null' : ' = 0');
+					return d + (reference ? ' = null' : jtext ? ' = ""' : ' = 0');
 				});
 				code = m[1] + 'var ' + decls.join(', ');
 			}

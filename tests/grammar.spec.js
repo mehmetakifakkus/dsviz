@@ -401,3 +401,108 @@ test('texts: "..." and \'a\' literals and char(...) in expressions', () => {
 	for (const bad of ["var c = ''\n", "var c = 'ab'\n"])
 		expect(() => parser.parse(bad), bad).toThrow();
 });
+
+const PALINDROME = `function isPalindrome(s)
+{
+  var left = 0
+  var right = s.length - 1
+  while(left < right)
+  {
+    if(s[left] != s[right])
+      return false
+    left++
+    right--
+  }
+  return true
+}
+var r = isPalindrome("level")
+var c = r
+var w = "ab"
+var first = w[0]
+var k = ""
+for(var i = 0; i < 3; i++)
+  k = k + char('a' + i)
+var pos = w[1] - 'a'
+print k + first
+`;
+
+test('texts are shown as string and char in C++ and Java', () => {
+	const w = loadCodeLang();
+	const [cpp] = w.dsvCode.toCpp([PALINDROME]);
+	expect(cpp).toContain('bool isPalindrome(string s)');
+	expect(cpp).toContain('int right = s.length() - 1;');
+	expect(cpp).toContain('if(s[left] != s[right]) return false;'.replace(' return false;', '') );
+	expect(cpp).toContain('bool r = isPalindrome("level");');
+	expect(cpp).toContain('string w = "ab";');
+	expect(cpp).toContain('char first = w[0];');
+	expect(cpp).toContain('string k = "";');
+	expect(cpp).toContain("k = k + char('a' + i);");
+	expect(cpp).toContain("int pos = w[1] - 'a';");
+	expect(cpp).toContain('cout << k + first << endl;');
+	const [java] = w.dsvCode.toJava([PALINDROME]);
+	expect(java).toContain('static boolean isPalindrome(String s)');
+	expect(java).toContain('int right = s.length() - 1;');
+	expect(java).toContain('if(s.charAt(left) != s.charAt(right))');
+	expect(java).toContain('boolean r = isPalindrome("level");');
+	expect(java).toContain('String w = "ab";');
+	expect(java).toContain('char first = w.charAt(0);');
+	expect(java).toContain('String k = "";');
+	expect(java).toContain("k = k + (char)('a' + i);");
+	expect(java).toContain("int pos = w.charAt(1) - 'a';");
+	expect(java).toContain('System.out.println(k + first);');
+	expect(w.dsvCode.toTurkish([PALINDROME])[0]).toContain("k = k + char('a' + i)");
+});
+
+test('C++ and Java with strings and chars translate back to the same Düğüm values', async ({ page }) => {
+	const { openPage, runCode, valueOf } = require('./helpers');
+	const problems = await openPage(page, 'index.html');
+	const expected = [true, 'abc', 'a', 1];
+	const expr = '[r, String(k), String(first), pos]';
+	await runCode(page, PALINDROME);
+	expect(await valueOf(page, expr)).toEqual(expected);
+	for (const lang of ['cpp', 'java']) {
+		const back = await page.evaluate(([code, l]) => { const d = window.dsvCode; const src = l === 'cpp' ? d.toCpp([code])[0] : d.toJava([code])[0]; return (l === 'cpp' ? d.fromCpp : d.fromJava)(src); }, [PALINDROME, lang]);
+		await page.reload();
+		await page.waitForFunction(() => window.dsvReady === true);
+		await runCode(page, back);
+		expect(await valueOf(page, expr), lang + ':\n' + back).toEqual(expected);
+	}
+	expect(problems).toEqual([]);
+});
+
+test('hand-written C++ and Java with string, String, char, length(), charAt and (char) run as Düğüm', async ({ page }) => {
+	const { openPage, runCode, valueOf } = require('./helpers');
+	const problems = await openPage(page, 'index.html');
+	const CPP = `#include <string>
+using namespace std;
+bool same(std::string a, string b)
+{
+  return a.length() == b.length();
+}
+string w = "abc";
+string k;
+char c = w[2];
+int n = w.length();
+k = k + char('a' + 1);
+bool e = same(w, "xyz");
+`;
+	const JAVA = `static boolean same(String a, String b)
+{
+  return a.length() == b.length();
+}
+String w = "abc";
+String k = "";
+char c = w.charAt(2);
+int n = w.length();
+k = k + (char)('a' + 1);
+boolean e = same(w, "xyz");
+`;
+	for (const [lang, src] of [['cpp', CPP], ['java', JAVA]]) {
+		const back = await page.evaluate(([code, l]) => (l === 'cpp' ? window.dsvCode.fromCpp : window.dsvCode.fromJava)(code), [src, lang]);
+		await page.reload();
+		await page.waitForFunction(() => window.dsvReady === true);
+		await runCode(page, back);
+		expect(await valueOf(page, '[String(w), String(k), String(c), n, e]'), lang + ':\n' + back).toEqual(['abc', 'b', 'c', 3, true]);
+	}
+	expect(problems).toEqual([]);
+});
