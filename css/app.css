@@ -620,7 +620,8 @@ body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
 /* exercises: the counterexample search's loading screen over the code card and the drawing card */
 /* the veil needs no rule of its own for a containing block: the drawing card is sticky on a wide screen, and on a
    phone (where the card is static) its column is sticky and holds nothing else; a relative card would lose its stickiness */
-.ex-searching, .ex-searching-veil { position: absolute; inset: 0; z-index: 20; border-radius: inherit; background: color-mix(in srgb, var(--surface) 82%, transparent); }
+/* under the top bar (z-index 20): the code card is a plain relative box, so its screen is stacked in the page's root layer */
+.ex-searching, .ex-searching-veil { position: absolute; inset: 0; z-index: 15; border-radius: inherit; background: color-mix(in srgb, var(--surface) 82%, transparent); }
 .ex-searching { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; text-align: center; font-size: 14px; color: var(--text); }
 .ex-searching progress { width: min(260px, 80%); accent-color: var(--accent); }
 .ex-watch { display: block; margin: 6px 0 2px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--accent-text); font: inherit; font-size: 13px; cursor: pointer; }

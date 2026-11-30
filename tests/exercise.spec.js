@@ -1448,6 +1448,35 @@ test.describe('counterexamples: arrays, the page state and the watch', () => {
 		expect(problems).toEqual([]);
 	});
 
+	test('on a short window the loading screen stays under the whole top bar and still covers the editor', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 480 });
+		await page.addInitScript(() => { window.dsvCasesOptions = { slice: 1, delay: 50 }; });
+		const problems = await openPage(page, 'exPalindrome.html');
+		await setStudent(page, solutionOf('exPalindrome.html'));
+		await page.evaluate(() => document.querySelector('.ex-check').click());
+		await expect(page.locator('.ex-searching')).toBeAttached();
+		await page.evaluate(() => { const c = document.querySelector('.ex-searching').parentNode; window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - 20); });   // the code card's top passes under the top bar
+		await page.waitForTimeout(100);
+		const g = await page.evaluate(() => {
+			const top = document.querySelector('.topbar').getBoundingClientRect(), card = document.querySelector('.ex-searching').parentNode.getBoundingClientRect();
+			const missed = [];
+			for (let i = 0; i < 32; i++) {
+				const x = top.left + (i + 0.5) * top.width / 32, y = top.top + top.height / 2, hit = document.elementFromPoint(x, y);
+				if (!(hit && hit.closest('.topbar'))) missed.push([Math.round(x), hit && hit.className]);
+			}
+			const editor = document.querySelector('.ex-searching').parentNode.querySelector('.CodeMirror').getBoundingClientRect();
+			const ey = Math.max(editor.top, top.bottom) + 10, onEditor = document.elementFromPoint(editor.left + editor.width / 2, ey);
+			const viz = document.querySelector('.card.viz').getBoundingClientRect(), onViz = document.elementFromPoint(viz.left + viz.width / 2, viz.top + 20);
+			return { cardTop: card.top, missed, editorCovered: !!(onEditor && onEditor.closest('.ex-searching')), vizCovered: !!(onViz && onViz.closest('.ex-searching-veil')) };
+		});
+		expect(g.cardTop).toBeLessThan(56);
+		expect(g.missed).toEqual([]);
+		expect(g.editorCovered).toBe(true);
+		expect(g.vizCovered).toBe(true);
+		await expect(page.locator('.ex-result.ok')).toBeVisible({ timeout: 20000 });
+		expect(problems).toEqual([]);
+	});
+
 	for (const [w, h] of [[1280, 900], [390, 844]])
 		test(`the loading screen covers the code card and the drawing card, not the top bar (${w} px)`, async ({ page }) => {
 			await page.setViewportSize({ width: w, height: h });
