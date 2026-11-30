@@ -510,6 +510,102 @@ window.dsvTrieWords = function(root){
 };
 var TRIE_FIELDS = {'children': true, 'isEnd': true};
 
+// The drawing of a trie: top down, the children of a node from left to right in letter order, only the
+// children that are there; the letter in the middle of each edge, a second ring around a word end. A leaf
+// takes the next free slot, a parent stands over the middle of its children. It sits under the arrays and
+// text strips; the variables that hold trie nodes (globals, and the running call's) are written over them.
+var TRIE_SLOT = 42, TRIE_LEVEL = 64, TRIE_TOP = 46, TRIE_R = 14;
+var trieFocus = {made: null, end: null, reads: [], link: null};
+function trieRoots(){
+	var shown = allTrieNodes.filter(function(n){ return n.shown; }), isChild = {};
+	shown.forEach(function(n){ n.shownChildren.forEach(function(c){ if(c) isChild[c.id] = true; }); });
+	return shown.filter(function(n){ return !isChild[n.id]; });
+}
+function trieLayout(){
+	var roots = trieRoots();
+	if(!roots.length) return null;
+	var place = {}, slot = 0, depth = 0, order = [];
+	function visit(n, d, path){
+		depth = Math.max(depth, d);
+		var kids = [];
+		for(var k = 0; k < 26; k = k + 1) if(n.shownChildren[k]) kids.push(k);
+		var xs = kids.map(function(k){ return visit(n.shownChildren[k], d + 1, path + String.fromCharCode(97 + k)); });
+		var x = xs.length ? (xs[0] + xs[xs.length - 1]) / 2 : (slot = slot + 1) - 1;
+		place[n.id] = {node: n, slot: x, depth: d, path: path};
+		order.push(n.id);
+		return x;
+	}
+	roots.forEach(function(r){ visit(r, 0, ''); });
+	return {place: place, slots: slot, levels: depth + 1, order: order};
+}
+function trieBand(){
+	var t = trieLayout();
+	return t ? TRIE_TOP + (t.levels - 1) * TRIE_LEVEL + TRIE_R + 40 : 0;
+}
+function trieWidth(){
+	var t = trieLayout();
+	return t ? t.slots * TRIE_SLOT : 0;
+}
+function triePoint(p, top){ return new Point(COL_X0 + 14 + p.slot * TRIE_SLOT, top + TRIE_TOP + p.depth * TRIE_LEVEL); }
+// the variables that hold a trie node at this step: the running call's first, then the globals
+function triePointers(){
+	var out = [], seen = {};
+	var frame = visualFrames[visualFrames.length - 1];
+	if(frame) frame.order.forEach(function(name){
+		var v = frame.vars[name] && frame.vars[name].raw;
+		if(isTrieNode(v) && !seen[name]){ seen[name] = true; out.push({name: name, node: v}); }
+	});
+	Object.keys(shownNumbers).forEach(function(name){
+		var v = shownNumbers[name];
+		if(isTrieNode(v) && !seen[name]){ seen[name] = true; out.push({name: name, node: v}); }
+	});
+	return out;
+}
+function drawTrie(top, items){
+	var t = trieLayout();
+	if(!t) return;
+	t.order.forEach(function(id){
+		var p = t.place[id], n = p.node, at = triePoint(p, top);
+		n.shownChildren.forEach(function(c, k){
+			if(!c || !t.place[c.id]) return;
+			var to = triePoint(t.place[c.id], top), dir = (to - at).normalize();
+			var hot = trieFocus.link === n.id + ':' + k, read = trieFocus.reads.indexOf(n.id + ':' + k) >= 0;
+			items.push(new Path.Line({ from: at + dir * TRIE_R, to: to - dir * TRIE_R, strokeColor: hot ? PAL.changed : read ? PAL.named : PAL.stroke, strokeWidth: hot || read ? 3 : 2 }));
+			var mid = (at + to) / 2;
+			items.push(new Path.Circle({ center: mid, radius: 8, fillColor: PAL.node }));
+			items.push(new PointText({ point: mid + [0, 4.5], justification: 'center', fontSize: 13+'px', fontWeight: 'bold', fillColor: PAL.text, content: String.fromCharCode(97 + k) }));
+		});
+	});
+	t.order.forEach(function(id){
+		var n = t.place[id].node, at = triePoint(t.place[id], top), made = trieFocus.made === n.id;
+		if(n.shownEnd)
+			items.push(new Path.Circle({ center: at, radius: TRIE_R + 4, strokeColor: trieFocus.end === n.id ? PAL.changed : PAL.stroke, strokeWidth: trieFocus.end === n.id ? 3 : 2 }));
+		items.push(new Path.Circle({ center: at, radius: TRIE_R, fillColor: PAL.node, strokeColor: made ? PAL.changed : PAL.stroke, strokeWidth: made ? 3 : 2 }));
+	});
+	var byNode = {};
+	triePointers().forEach(function(ptr){ if(t.place[ptr.node.id]) (byNode[ptr.node.id] = byNode[ptr.node.id] || []).push(ptr.name); });
+	Object.keys(byNode).forEach(function(id){
+		var at = triePoint(t.place[id], top);
+		items.push(new Path.Line({ from: at + [-TRIE_R - 16, -TRIE_R - 12], to: at + [-TRIE_R + 2, -TRIE_R + 2], strokeColor: PAL.pointer, strokeWidth: 2 }));
+		items.push(arrowTip(at + [-TRIE_R + 2, -TRIE_R + 2], 45, PAL.pointer));
+		items.push(new PointText({ point: at + [-TRIE_R - 18, -TRIE_R - 16], justification: 'right', fontSize: 15+'px', fillColor: PAL.pointer, content: byNode[id].join(', ') }));
+	});
+}
+function trieState(){
+	var t = trieLayout();
+	if(!t) return {state: null, x: {}};
+	var paths = t.order.map(function(id){ return t.place[id]; });
+	var bfs = paths.slice().sort(function(a, b){ return a.depth - b.depth || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0); });
+	var pointers = {}, x = {};
+	triePointers().forEach(function(ptr){ if(t.place[ptr.node.id]) pointers[ptr.name] = t.place[ptr.node.id].path; });
+	paths.forEach(function(p){ x[p.path] = COL_X0 + 14 + p.slot * TRIE_SLOT; });
+	return {state: {nodes: bfs.map(function(p){ return p.path; }),
+	                ends: paths.filter(function(p){ return p.node.shownEnd; }).map(function(p){ return p.path; }).sort(),
+	                pointers: pointers,
+	                focus: trieFocus.made && t.place[trieFocus.made] ? t.place[trieFocus.made].path : null}, x: x};
+}
+
+
 // An array holding nodes is drawn as a column of buckets (a hash table); an array of
 // numbers (or still empty) as a row of cells over the drawing. Which one is decided by the
 // first value the program puts in it (visual.kind).
@@ -611,7 +707,7 @@ function barsOn(a){
 	}
 	return numbers > 0;
 }
-function topOffset(){ return layoutArrays().reduce(function(sum, a){ return sum + rowBand(a); }, 0) + textStrips().length * ROW_BAND; }
+function topOffset(){ return layoutArrays().reduce(function(sum, a){ return sum + rowBand(a); }, 0) + textStrips().length * ROW_BAND + trieBand(); }
 
 // Text strips: a text variable that the code indexes (s[i] somewhere on the page) is drawn as a row of its
 // letters, under the arrays. The strip belongs to the variable: it shows the variable's value at the step,
@@ -657,7 +753,7 @@ function refreshArrays(){
 		stripSignature = sig;
 		layout();
 	}
-	else if(layoutArrays().length || sig)
+	else if(layoutArrays().length || sig || trieRequested)
 		drawRowArrays();
 }
 // arrays indexed by a letter (count[s[i] - 'a']): drawn with the letters a to z over their cells
@@ -757,6 +853,7 @@ function drawRowArrays(){
 		drawTextStrip(strip, COL_X0, ROW_TOP + bandTop, items);
 		bandTop = bandTop + ROW_BAND;
 	});
+	drawTrie(ROW_TOP + bandTop - 20, items);
 	if(items.length)
 		rowArraysDraw = new Group(items);
 }
@@ -1571,9 +1668,9 @@ function layout(tidy){
 		? {width: COL_X0 + (maxCol - minCol) * colWidth + geometry().width + 40, height: ROW_Y0 + (maxRowUsed - minRow) * rowH() + NODE_H + 100}
 		: null;
 
-	var rows = layoutArrays(), strips = textStrips();
-	if(rows.length || strips.length){ // the row arrays, grids and text strips sit over everything else
-		var arrayWidth = COL_X0 + Math.max.apply(null, rows.map(heapWidth).concat(strips.map(function(t){ return t.value.length * ROW_CELL_W; }))) + 40;
+	var rows = layoutArrays(), strips = textStrips(), trieW = trieWidth();
+	if(rows.length || strips.length || trieW){ // the row arrays, grids, text strips and the trie sit over everything else
+		var arrayWidth = COL_X0 + Math.max.apply(null, rows.map(heapWidth).concat(strips.map(function(t){ return t.value.length * ROW_CELL_W; })).concat([trieW])) + 40;
 		extent = extent ? {width: Math.max(extent.width, arrayWidth), height: extent.height + topOffset()}
 		                : {width: arrayWidth, height: ROW_TOP + topOffset()};
 	}
@@ -2017,7 +2114,7 @@ function showValue(name, value, scope){
 }
 
 function renderCallStack(){
-	if(layoutArrays().length || textStrips().length) // index markers can be locals of the running call
+	if(layoutArrays().length || textStrips().length || trieRequested) // index markers and trie pointers can be locals of the running call
 		drawRowArrays();
 	var box = document.getElementById('callstack');
 	if(!box)
@@ -2471,6 +2568,8 @@ function resetVisuals(){
 	allArrays.forEach(function(a){ a.visual.shown = false; a.visual.cells = a.visual.kind === 'grid' ? nullCells(a.visual.rows * a.visual.cols) : a.map(function(){ return null; }); });
 	shownNumbers = {};
 	textReadsShown = [];
+	trieFocus = {made: null, end: null, reads: [], link: null};
+	allTrieNodes.forEach(function(n){ n.shown = false; n.shownChildren = []; n.shownEnd = false; });
 	stripSignature = '';
 
 	pointerMap = {};
@@ -2595,8 +2694,9 @@ function drawGraphics(line, result){
 	var reads = cellReads.filter(function(r, i, all){ // each cell once (texts' letters: see textReads)
 		return r.visual && all.findIndex(function(q){ return q.visual === r.visual && q.index === r.index; }) === i;
 	});
-	var letterReads = [];                            // the letters of texts the statement read, by the variable holding the text
+	var letterReads = [], childReads = [];           // the letters of texts the statement read, by the variable holding the text; the trie links it looked at
 	cellReads.forEach(function(r){
+		if(r.trie) childReads.push(r.trie.id + ':' + r.index);
 		var key = r.text ? textKey(r.text) : null;
 		if(key !== null && letterReads.indexOf(key + ':' + r.index) < 0) letterReads.push(key + ':' + r.index);
 	});
@@ -2613,6 +2713,7 @@ function drawGraphics(line, result){
 		narrate(sentence);
 		reads.forEach(function(r){ focusEdge(r.visual, 'read' + r.index); });
 		textReadsShown = letterReads;
+		trieFocus = {made: null, end: null, reads: childReads, link: null};
 		if(line.type == 'logical' && (reads.length || letterReads.length))   // a condition that looked at cells or letters: a comparison
 			stats.compare = stats.compare + 1;
 		else if(line.type == 'array assignment' || line.type == 'matrix assignment')
@@ -2622,7 +2723,14 @@ function drawGraphics(line, result){
 		{
 			highlight(doc, line);
 
-			if(line.rhs.type == 'array')        //  table = new Array(5)
+			if(line.rhs.type == 'trie node')    //  root = new TrieNode()
+			{
+				res.shown = true;
+				trieFocus.made = res.id;
+				showValue(line.lhs, res, scope);
+				layout();
+			}
+			else if(line.rhs.type == 'array')        //  table = new Array(5)
 			{
 				res.visual.shown = true;
 				res.visual.name = line.lhs;
@@ -2659,6 +2767,17 @@ function drawGraphics(line, result){
 			focusEdge(res.array.visual, 'cell' + res.index);
 			layout();
 		}
+		else if(line.type == 'field index assignment')
+		{
+			highlight(doc, line);
+			res.target.shownChildren[res.index] = res.value;
+			if(res.value){
+				res.value.shown = true;
+				if(res.isNew) trieFocus.made = res.value.id;
+				trieFocus.link = res.target.id + ':' + res.index;
+			}
+			layout();
+		}
 		else if(line.type == 'matrix assignment')
 		{
 			highlight(doc, line);
@@ -2684,7 +2803,13 @@ function drawGraphics(line, result){
 		{
 			highlight(doc, line);
 
-			if(VISUAL_FIELD[res.prop])
+			if(isTrieNode(res.target) && res.prop == '.isEnd') // a word ends here (or not any more)
+			{
+				res.target.shownEnd = !!res.value;
+				if(res.value) trieFocus.end = res.target.id;
+				drawRowArrays();
+			}
+			else if(VISUAL_FIELD[res.prop])
 			{
 				if(res.newNode)
 					showNewNode(res.newNode);
@@ -3536,6 +3661,8 @@ window.dsvState = function(){
 		}),
 		nodesTop: Math.min.apply(null, allNodes.filter(function(n){ return n.shown && n.layoutTarget; }).map(function(n){ return n.layoutTarget.y; }).concat([Infinity])),
 		drawingTop: ROW_Y0 + topOffset(),
+		trie: trieState().state,
+		trieX: trieState().x,
 		texts: textStrips().map(function(strip){ return {name: strip.name, value: strip.value, reads: stripReads(strip), markers: stripMarkers(strip)}; }),
 		bands: (function(){ var top = ROW_TOP; return layoutArrays().map(function(a){ var b = [a.visual.name, top, rowBand(a)]; top = top + rowBand(a); return b; }); })(),
 		heights: allNodes.filter(function(n){ return n.shown && n.shownHeight !== undefined; }).map(function(n){ return [n.shownData, n.shownHeight]; }),

@@ -1379,3 +1379,107 @@ test('running a block again forgets which names were read as texts', async ({ pa
 	expect(st.arrays.find(a => a.name === 'count').letters).toBe(false);
 	expect(problems).toEqual([]);
 });
+
+test.describe('trie', () => {
+	const INSERT = `var root = new TrieNode()
+function insert(root, w)
+{
+  var p = root
+  for(var i = 0; i < w.length; i++)
+  {
+    var k = w[i] - 'a'
+    if(p.children[k] == null)
+      p.children[k] = new TrieNode()
+    p = p.children[k]
+  }
+  p.isEnd = true
+}
+insert(root, "car")
+insert(root, "card")
+insert(root, "care")
+insert(root, "cat")
+insert(root, "dog")
+`;
+	const state = page => page.evaluate(() => window.dsvState());
+	const backBtn = page => page.locator('.dsv-player button[title="Geri adım"]');
+
+	test('the trie is drawn with its words, letters in order, parents over their children', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, INSERT);
+		const s = await state(page);
+		expect(s.trie.nodes).toEqual(['', 'c', 'd', 'ca', 'do', 'car', 'cat', 'dog', 'card', 'care']);
+		expect(s.trie.ends).toEqual(['car', 'card', 'care', 'cat', 'dog']);
+		expect(s.trie.pointers.root).toBe('');
+		const x = s.trieX;
+		expect(x.car).toBeLessThan(x.cat);
+		expect(x.c).toBeLessThan(x.d);
+		expect(x.card).toBeLessThan(x.care);
+		expect(x.ca).toBeGreaterThanOrEqual(x.car);
+		expect(x.ca).toBeLessThanOrEqual(x.cat);
+		expect(x.c).toBeGreaterThanOrEqual(x.ca);
+		expect(s.drawingTop).toBeGreaterThan(0);
+		expect(problems).toEqual([]);
+	});
+
+	test('stepping back takes back word ends and new nodes; the pointer p follows the walk', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, INSERT);
+		let sawNodeBeforeEnd = false, sawP = false, sawFocus = false, last = 99;
+		while (await backBtn(page).isEnabled()) {
+			await backBtn(page).click();
+			const t = (await state(page)).trie;
+			if (!t) continue;
+			expect(t.nodes.length).toBeLessThanOrEqual(last);           // going back never adds a node
+			last = t.nodes.length;
+			if (t.nodes.includes('card') && !t.ends.includes('card')) sawNodeBeforeEnd = true;
+			if (t.pointers.p === 'ca') sawP = true;
+			if (t.focus === 'card') sawFocus = true;
+		}
+		expect(sawNodeBeforeEnd).toBe(true);
+		expect(sawP).toBe(true);
+		expect(sawFocus).toBe(true);
+		expect(last).toBe(1);                                          // at the start only the root
+		expect(problems).toEqual([]);
+	});
+
+	test('collect: each call keeps its own k, a return pops it', async ({ page }) => {
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, INSERT + `function collect(p, k)
+{
+  if(p.isEnd)
+    print k
+  for(var i = 0; i < 26; i++)
+  {
+    if(p.children[i] != null)
+      collect(p.children[i], k + char('a' + i))
+  }
+}
+collect(root.children[2], "c")
+`);
+		expect((await page.locator('#output').textContent()).trim().split('\n')).toEqual(['car', 'card', 'care', 'cat']);
+		const max = await page.locator('.dsv-timeline').evaluate(el => Number(el.max));
+		let deep = -1;
+		for (let step = 0; step <= max && deep < 0; step += 2) {         // the first step with three calls of collect
+			await page.locator('.dsv-timeline').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input')); }, step);
+			const text = await page.locator('#callstack').textContent();
+			if (text.includes('k = "car"') && text.includes('k = "ca"') && text.includes('k = "c"')) deep = step;
+		}
+		expect(deep).toBeGreaterThan(0);
+		let popped = false;                                            // later, back in the call of "ca": "car" is gone
+		for (let step = deep; step <= max && !popped; step += 2) {
+			await page.locator('.dsv-timeline').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input')); }, step);
+			const text = await page.locator('#callstack').textContent();
+			popped = !text.includes('k = "car') && text.includes('k = "ca"');
+		}
+		expect(popped).toBe(true);
+		expect(problems).toEqual([]);
+	});
+
+	test('a trie on a phone draws without an error', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 800 });
+		const problems = await openPage(page, 'index.html');
+		await runCode(page, INSERT);
+		expect((await state(page)).trie.nodes.length).toBe(10);
+		expect(problems).toEqual([]);
+	});
+});
