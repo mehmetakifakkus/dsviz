@@ -97,6 +97,10 @@
 		{ group: {tr: 'Hash tablosu', en: 'Hash table', de: 'Hashtabelle'}, items: [
 			['hashTable.html', {tr: 'Zincirlemeli hash tablosu', en: 'Hash table with chaining', de: 'Hashtabelle mit Verkettung'}]
 		]},
+		{ group: {tr: 'Metinler ve Trie', en: 'Strings and tries', de: 'Zeichenketten und Tries'}, items: [
+			['palindrome.html', {tr: 'Palindrom: iki uçtan karşılaştırma', en: 'Palindrome: comparing from both ends', de: 'Palindrom: von beiden Enden vergleichen'}],
+			['anagram.html', {tr: 'Anagram: harf sayaçları', en: 'Anagram: letter counters', de: 'Anagramm: Buchstabenzähler'}]
+		]},
 		{ group: {tr: 'Graflar', en: 'Graphs', de: 'Graphen'}, items: [
 			['graph.html', {tr: 'Komşuluk listesi, BFS ve DFS', en: 'Adjacency lists, BFS and DFS', de: 'Adjazenzlisten, BFS und DFS'}],
 			['dijkstra.html', {tr: 'Dijkstra: ağırlıklı kenarlar ve en kısa yol', en: 'Dijkstra: weighted edges and shortest paths', de: 'Dijkstra: gewichtete Kanten und kürzeste Wege'}],
