@@ -667,3 +667,159 @@ test.describe('counterexamples: inputs', () => {
 		expect(await outputText(page)).not.toMatch(/rror|hata/i);
 	});
 });
+
+test.describe('counterexamples: search', () => {
+	const PAL = { call: 'isPalindrome($s)', inputs: { s: { type: 'text', letters: 'ab', max: 6 } } };
+	const REV = { call: 'walk(reverse($l))', inputs: { l: { type: 'list', values: [1, 2], max: 3 } } };
+	const DEDUPE = { call: 'walk(dedupe($l))', inputs: { l: { type: 'list', values: [1, 2], max: 4, sorted: true } } };
+	const STACK = { call: '$ops', result: '[$r, walk(topNode)]', before: 'topNode = null', inputs: { ops: { type: 'ops', max: 4, values: [1, 2] } } };
+	const TRIE = { call: 'search($root, $w)', inputs: { root: { type: 'trie', words: ['ab', 'ba', 'abb', 'bab'], max: 4 }, w: { type: 'text', letters: 'ab', max: 3 } } };
+
+	// opens the page, puts `code` into the student's editor and runs the page's blocks up to it (the search needs the page's own globals)
+	async function prepare(page, file, code) {
+		const problems = await openPage(page, file);
+		await setStudent(page, code === undefined ? solutionOf(file) : code);
+		await page.evaluate(() => window.dsvRunBlock(1));
+		return problems;
+	}
+	// the helpers of js/exercise.js are not reachable from outside: the tests pass their own walk
+	async function run(page, file, cases, options) {
+		return page.evaluate(([c, o, src]) => {
+			const walk = h => { const out = []; for (let n = h; n && out.length < 50; n = n.next) out.push(n.data); return out.join('>'); };
+			return window.dsvCases.search(c, src, { walk, back: h => walk(h) }, o);
+		}, [cases, options, solutionOf(file)]);
+	}
+	const clean = r => ({ found: r.found, skipped: r.skipped, stopped: r.stopped });
+
+	test('the example solution itself finds nothing, on every kind of page', async ({ page }) => {
+		for (const [file, cases] of [['exPalindrome.html', PAL], ['exReverse.html', REV], ['exDedupe.html', DEDUPE], ['exStack.html', STACK]]) {
+			const problems = await prepare(page, file);
+			const r = await run(page, file, cases);
+			expect(clean(r), file).toEqual({ found: null, skipped: 0, stopped: 'done' });
+			expect(r.tried).toBe(r.total);
+			expect(problems).toEqual([]);
+		}
+	});
+
+	test('a palindrome check of two pairs fails first on "aaabaa"', async ({ page }) => {
+		await prepare(page, 'exPalindrome.html', 'function isPalindrome(s)\n{\n  var n = s.length\n  if(n < 2)\n  {\n    return true\n  }\n  if(s[0] != s[n - 1])\n  {\n    return false\n  }\n  if(s[1] != s[n - 2])\n  {\n    return false\n  }\n  return true\n}\n');
+		const r = await run(page, 'exPalindrome.html', PAL);
+		expect(r.stopped).toBe('done');
+		expect(r.found.call).toBe('isPalindrome("aaabaa")');
+		expect(r.found.expected).toBe(false);
+		expect(r.found.actual).toBe(true);
+		expect(r.found.error).toBeNull();
+		expect(r.found.shape).toBe('value');
+		expect(r.found.args).toEqual({ s: 'aaabaa' });
+		expect(r.found.shown).toEqual({ tr: 'isPalindrome("aaabaa")', en: 'isPalindrome("aaabaa")', de: 'isPalindrome("aaabaa")' });
+		expect(r.found.watch).toBe('var s = "aaabaa"\nvar answer = isPalindrome(s)\n');
+	});
+
+	test('reverse that returns head: the first counterexample is the list 1 -> 2', async ({ page }) => {
+		await prepare(page, 'exReverse.html', 'function reverse(head)\n{\n  return head\n}\n');
+		const r = await run(page, 'exReverse.html', REV);
+		expect(r.found.shape).toBe('list');
+		expect(r.found.expected).toBe('2>1');
+		expect(r.found.actual).toBe('1>2');
+		expect(r.found.args).toEqual({ l: { values: [1, 2], cycleTo: null } });
+		expect(r.found.shown.en).toBe('reverse(1 → 2)');
+		expect(r.found.shown.tr).toBe('reverse(1 → 2)');
+		expect(r.found.call).toBe('reverse(new Node(1, new Node(2)))');
+		expect(r.found.watch).toBe('var l = new Node(1, new Node(2))\nvar answer = reverse(l)\n');
+	});
+
+	test('the watch code runs in the engine', async ({ page }) => {
+		await prepare(page, 'exReverse.html', 'function reverse(head)\n{\n  return head\n}\n');
+		const r = await run(page, 'exReverse.html', REV);
+		await page.evaluate(w => { window.dsvRunBlock(1); return window.dsvRunAnimated(w); }, r.found.watch);
+		expect(await valueOf(page, 'walk(answer)')).toBe('1>2');
+	});
+
+	test('dedupe that also advances after a delete fails on 1, 1, 1', async ({ page }) => {
+		await prepare(page, 'exDedupe.html', 'function dedupe(head)\n{\n  var p = head\n  while(p != null && p.next != null)\n  {\n    if(p.data == p.next.data)\n    {\n      p.next = p.next.next\n    }\n    p = p.next\n  }\n  return head\n}\n');
+		const r = await run(page, 'exDedupe.html', DEDUPE);
+		expect(r.found.args.l.values).toEqual([1, 1, 1]);
+		expect(r.found.expected).toBe('1');
+		expect(r.found.actual).toBe('1>1');
+	});
+
+	test('a stack: pops and the final stack are compared, topNode is reset before each side', async ({ page }) => {
+		await prepare(page, 'exStack.html', 'function push(v)\n{\n  var node = new Node(v)\n  node.next = topNode\n  topNode = node\n}\nfunction pop()\n{\n  return topNode.data\n}\n');
+		const r = await run(page, 'exStack.html', STACK);
+		expect(r.found.args.ops).toEqual([['push', 1], ['pop']]);
+		expect(r.found.expected).toEqual([[1], '']);
+		expect(r.found.actual).toEqual([[1], '1']);
+		expect(r.found.shape).toBe('array');
+		expect(r.found.shown.en).toBe('push(1), pop()');
+		expect(r.found.watch).toBe('topNode = null\npush(1)\npop()\n');
+	});
+
+	test('an endless loop is reported with the engine message, fast', async ({ page }) => {
+		await prepare(page, 'exReverse.html', 'function reverse(head)\n{\n  while(true)\n  {\n  }\n}\n');
+		const t0 = Date.now();
+		const r = await run(page, 'exReverse.html', REV);
+		expect(Date.now() - t0).toBeLessThan(3000);
+		expect(r.found.error).toMatch(/1000/);
+		expect(r.found.actual).toBeNull();
+		expect(r.found.args.l.values).toEqual([]);
+	});
+
+	test('a student function that destroys its input still gets a fresh list in the next case', async ({ page }) => {
+		await prepare(page, 'exReverse.html', 'function reverse(head)\n{\n  var out = null\n  var p = head\n  while(p != null)\n  {\n    var n = p.next\n    out = new Node(p.data, out)\n    p.next = null\n    p = n\n  }\n  return out\n}\n');
+		const r = await run(page, 'exReverse.html', REV);
+		expect(clean(r)).toEqual({ found: null, skipped: 0, stopped: 'done' });
+	});
+
+	test('limits: cases, slices and progress', async ({ page }) => {
+		await prepare(page, 'exPalindrome.html');
+		const a = await run(page, 'exPalindrome.html', PAL, { cases: 5 });
+		expect(a.stopped).toBe('limit');
+		expect(a.tried).toBe(5);
+		const progress = await page.evaluate(([c, src]) => {
+			const calls = [];
+			return window.dsvCases.search(c, src, {}, { slice: 1, onProgress: (tried, total) => calls.push([tried, total]) }).then(r => ({ calls, r: { tried: r.tried, total: r.total } }));
+		}, [PAL, solutionOf('exPalindrome.html')]);
+		expect(progress.r.total).toBe(127);
+		expect(progress.calls.length).toBeGreaterThan(1);
+		expect(new Set(progress.calls.map(c => c[1]))).toEqual(new Set([127]));
+		for (let i = 1; i < progress.calls.length; i++) expect(progress.calls[i][0]).toBeGreaterThan(progress.calls[i - 1][0]);
+		const slow = await run(page, 'exPalindrome.html', PAL, { slice: 1, delay: 30, ms: 60 });
+		expect(slow.stopped).toBe('time');
+		expect(slow.tried).toBeLessThan(127);
+	});
+
+	test('running a block while a search is pending ends it with "reset"', async ({ page }) => {
+		await prepare(page, 'exPalindrome.html');
+		const r = await page.evaluate(src => {
+			const p = window.dsvCases.search({ call: 'isPalindrome($s)', inputs: { s: { type: 'text', letters: 'ab', max: 6 } } }, src, {}, { slice: 1, delay: 5 });
+			window.dsvRunBlock(1);
+			return p;
+		}, solutionOf('exPalindrome.html'));
+		expect(r.stopped).toBe('reset');
+		expect(r.found).toBeNull();
+	});
+
+	test('the same search twice gives the same counterexample and leaves the program as it was', async ({ page }) => {
+		await prepare(page, 'exReverse.html', 'function reverse(head)\n{\n  return head\n}\n');
+		const before = await page.evaluate(() => JSON.stringify(window.dsvState()));
+		const a = await run(page, 'exReverse.html', REV);
+		const b = await run(page, 'exReverse.html', REV);
+		expect(a.found.call).toBe(b.found.call);
+		expect(await page.evaluate(() => JSON.stringify(window.dsvState()))).toBe(before);
+		expect(await page.evaluate(() => Object.keys(window).filter(k => /^[a-z]+_/.test(k)))).toEqual([]);
+	});
+
+	test('more than sixty trie nodes over all cases still work (every case is its own scratch region)', async ({ page }) => {
+		await prepare(page, 'exTrieSearch.html');
+		const r = await run(page, 'exTrieSearch.html', TRIE);
+		expect(r.total).toBeGreaterThan(100);
+		expect(clean(r)).toEqual({ found: null, skipped: 0, stopped: 'done' });
+	});
+
+	test('a reference error skips the case', async ({ page }) => {
+		await prepare(page, 'exPalindrome.html');
+		const r = await page.evaluate(src => window.dsvCases.search({ call: 'isPalindrome($s)', inputs: { s: { type: 'text', letters: 'ab', max: 2 } } }, src.replace('left < right', 'left < right && s[left].nothing.x'), {}), solutionOf('exPalindrome.html'));
+		expect(r.skipped).toBeGreaterThan(0);
+		expect(r.found).toBeNull();
+	});
+});

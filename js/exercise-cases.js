@@ -389,5 +389,222 @@
 		return out;
 	}
 
-	window.dsvCases = {inputs: inputs};
+	// ---- the search: the student's function against the example solution, case after case
+
+	var DEFAULT_OPTIONS = {cases: 2000, ms: 5000, slice: 40, delay: 0};
+
+	// walks over code or an expression and hands every piece to f(kind, text): kind is 'string', 'name' or 'hole' ($name or $r);
+	// whatever f returns replaces the piece. A name after a dot is a field, not a function: it stays.
+	function rewrite(text, f){
+		return text.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\$[A-Za-z_]\w*|[A-Za-z_]\w*/g, function(piece, at){
+			var kind = piece.charAt(0) == '"' || piece.charAt(0) == "'" ? 'string' : piece.charAt(0) == '$' ? 'hole' : 'name';
+			if(kind == 'name' && text.charAt(at - 1) == '.') return piece;
+			var out = f(kind, piece);
+			return out === undefined ? piece : out;
+		});
+	}
+
+	// the function definitions of the solution (lines outside functions are dropped) and their names
+	function functionsOf(source){
+		var lines = String(source).split('\n'), kept = [], names = [], i = 0;
+		while(i < lines.length){
+			var m = /^\s*function\s+([A-Za-z_]\w*)\s*\(/.exec(lines[i]);
+			if(!m){ i++; continue; }
+			names.push(m[1]);
+			var depth = 0, opened = false;
+			for(; i < lines.length; i++){
+				kept.push(lines[i]);
+				rewrite(lines[i].replace(/\/\/.*$/, ''), function(kind, piece){ return kind == 'string' ? '' : undefined; })   // strings are not counted
+					.split('').forEach(function(ch){
+						if(ch == '{'){ depth++; opened = true; }
+						else if(ch == '}') depth--;
+					});
+				if(opened && depth <= 0){ i++; break; }
+			}
+		}
+		return {code: kept.join('\n') + '\n', names: names};
+	}
+
+	function randomPrefix(){
+		var out = '';
+		for(var i = 0; i < 6; i++) out += String.fromCharCode(97 + Math.floor(Math.random() * 26));
+		return out + '_';
+	}
+
+	// the call helpers walk(...) and back(...) are JavaScript only: for the student they read as the call inside
+	function unwrapHelpers(text){
+		for(;;){
+			var m = /(^|[^\w.$])(walk|back)\s*\(/.exec(text);
+			if(!m) return text;
+			var open = m.index + m[1].length + m[0].length - m[1].length - 1, depth = 0, close = -1, q = null;
+			for(var i = open; i < text.length; i++){
+				var ch = text.charAt(i);
+				if(q){ if(ch == '\\') i++; else if(ch == q) q = null; continue; }
+				if(ch == '"' || ch == "'") q = ch;
+				else if(ch == '(') depth++;
+				else if(ch == ')' && --depth == 0){ close = i; break; }
+			}
+			if(close < 0) return text;
+			text = text.slice(0, m.index + m[1].length) + text.slice(open + 1, close) + text.slice(close + 1);
+		}
+	}
+
+	function plainJson(value){
+		try { return JSON.stringify(value === undefined ? null : value, function(k, x){ return x === undefined ? null : x; }); }
+		catch(e) { return JSON.stringify(String(value)); }
+	}
+	function dataOf(json){
+		try { return JSON.parse(json); } catch(e) { return json; }
+	}
+
+	function listLiteral(data){
+		var expr = '';
+		for(var i = data.values.length - 1; i >= 0; i--)
+			expr = 'new Node(' + data.values[i] + (expr ? ', ' + expr : '') + ')';
+		return expr || 'null';
+	}
+
+	// the simple resets of `before` (name = null / number) can also run in the student's animated run
+	function watchBefore(before){
+		var parts = String(before || '').split(/[;\n]/).map(function(x){ return x.trim(); }).filter(Boolean);
+		return parts.every(function(x){ return /^[A-Za-z_]\w*\s*=\s*(null|-?\d+)$/.test(x); }) ? parts.map(function(x){ return x + '\n'; }).join('') : '';
+	}
+
+	function foundOf(cases, item, expected, actual, error){
+		var names = Object.keys(item.args), expectedData = dataOf(expected);
+		var template = unwrapHelpers(cases.call), args = {}, usedNames = {};
+		names.forEach(function(n){ args[n] = item.args[n].data; });
+		rewrite(cases.call, function(kind, piece){ if(kind == 'hole') usedNames[piece.slice(1)] = true; });
+		function fill(how){
+			return rewrite(template, function(kind, piece){
+				if(kind != 'hole' || !item.args[piece.slice(1)]) return undefined;
+				return how(item.args[piece.slice(1)], piece.slice(1));
+			});
+		}
+		var literal = fill(function(arg, name){
+			switch(arg.kind){
+				case 'text': return JSON.stringify(arg.data);
+				case 'number': return String(arg.data);
+				case 'list': return listLiteral(arg.data);
+				case 'ops': return arg.show('en');
+				default: return name;
+			}
+		});
+		var shown = {};
+		['tr', 'en', 'de'].forEach(function(lang){
+			var line = fill(function(arg){ return arg.show(lang); });
+			names.forEach(function(n){   // an array or matrix the call does not name is still part of what the student reads
+				var a = item.args[n];
+				if((a.kind == 'array' || a.kind == 'matrix') && !usedNames[n]) line = a.show(lang) + '; ' + line;
+			});
+			shown[lang] = line;
+		});
+		var watch = watchBefore(cases.before);
+		names.forEach(function(n){ watch += item.args[n].code(n); });
+		var watchCall = fill(function(arg, name){ return arg.kind == 'ops' ? '' : name; });
+		if(watchCall.trim() !== '') watch += 'var answer = ' + watchCall + '\n';
+		var shape = window.dsvCompare ? window.dsvCompare.shape(cases.result || cases.call, expectedData)
+			: /^\s*(walk|back)\s*\(/.test(cases.result || cases.call) ? 'list' : Array.isArray(expectedData) ? 'array' : 'value';
+		return {call: literal, shown: shown, expected: expectedData, actual: error ? null : dataOf(actual), error: error || null,
+		        shape: shape, args: args, watch: watch};
+	}
+
+	// window.dsvCases.search(cases, solutionSource, helpers, options) -> Promise of
+	//   {tried, total, skipped, ms, stopped: 'done'|'limit'|'time'|'reset', found: null | Found}   (see the design document)
+	// The solution's functions are defined once under a random prefix, between a scratch region that holds the whole
+	// search and one around every case (a case builds nodes and trie nodes the engine only allows so many of).
+	function search(cases, solutionSource, helpers, options){
+		var opt = {};
+		for(var key in DEFAULT_OPTIONS) opt[key] = DEFAULT_OPTIONS[key];
+		for(key in (options || {})) if(options[key] !== undefined) opt[key] = options[key];
+
+		return new Promise(function(resolve, reject){
+			var all = inputs(cases), total = Math.min(all.length, opt.cases);
+			var started = Date.now(), runs = window.dsvProgramRuns(), outer = window.dsvScratchBegin();
+			var prefix = randomPrefix(), fns = functionsOf(solutionSource), renamed = {};
+			var tried = 0, skipped = 0, found = null, closed = false;
+
+			function close(){
+				if(closed) return;
+				closed = true;
+				window.dsvScratchEnd(outer);
+			}
+			function done(stopped){
+				close();
+				resolve({tried: tried, total: total, skipped: skipped, ms: Date.now() - started, stopped: stopped, found: found});
+			}
+			function fail(err){
+				close();
+				reject(err);
+			}
+
+			fns.names.forEach(function(n){ renamed[n] = prefix + n; });
+			try {
+				var defined = window.dsvRunQuiet(rewrite(fns.code, function(kind, piece){ return kind == 'name' ? renamed[piece] : undefined; }));
+				if(!defined.ok) throw new Error('example solution: ' + defined.error);
+			} catch(err){ return fail(err); }
+
+			// one side of a case: before, build, call; {ok, json} or {ok: false, error}
+			function side(item, reference){
+				var names = Object.keys(item.args), pre = reference ? prefix : '', built = {}, got;
+				var use = function(kind, piece){
+					if(kind == 'name') return reference && renamed[piece] ? renamed[piece] : undefined;
+					if(kind != 'hole') return undefined;
+					if(piece == '$r') return '__r';
+					var arg = item.args[piece.slice(1)];
+					return arg && arg.kind == 'ops' ? '__ops(__a.' + piece.slice(1) + ')' : '__a.' + piece.slice(1);
+				};
+				if(cases.before){
+					got = window.dsvEvalQuiet(cases.before, {});
+					if(!got.ok) return {ok: false, error: got.error};
+				}
+				try { names.forEach(function(n){ built[n] = item.args[n].build(); }); }
+				catch(err){ return {ok: false, error: String(err && err.message || err)}; }
+				var call = rewrite(cases.call, use), expression = call;
+				if(cases.result) expression = '(function(__r){ return (' + rewrite(cases.result, use) + '\n); })(' + call + '\n)';
+				var env = {__a: built, __ops: function(list){   // the calls of a stack case: what every pop gave
+					var out = [];
+					list.forEach(function(op){
+						var fn = window[pre + op[0]], v = op.length > 1 ? fn(op[1]) : fn();
+						if(op[0] == 'pop') out.push(v === undefined ? null : v);
+					});
+					return out;
+				}};
+				for(var h in (helpers || {})) env[h] = helpers[h];
+				got = window.dsvEvalQuiet(expression, env);
+				return got.ok ? {ok: true, json: plainJson(got.value)} : {ok: false, error: got.error};
+			}
+
+			function runCase(item){
+				var token = window.dsvScratchBegin();
+				try {
+					var ref = side(item, true);
+					if(!ref.ok){ skipped++; return; }
+					var mine = side(item, false);
+					if(!mine.ok) found = foundOf(cases, item, ref.json, null, mine.error);
+					else if(mine.json !== ref.json) found = foundOf(cases, item, ref.json, mine.json, null);
+				} finally { window.dsvScratchEnd(token); }
+			}
+
+			function step(){
+				try {
+					if(window.dsvProgramRuns() !== runs) return done('reset');   // the student ran the page: the program is not the one we started with
+					var sliceEnd = Date.now() + opt.slice, stopped = null;
+					do {
+						if(tried >= total){ stopped = all.length > total ? 'limit' : 'done'; break; }
+						if(Date.now() - started > opt.ms){ stopped = 'time'; break; }
+						runCase(all[tried++]);
+						if(found){ stopped = 'done'; break; }
+					} while(Date.now() < sliceEnd);
+					if(!stopped && tried >= total) stopped = all.length > total ? 'limit' : 'done';
+					if(opt.onProgress) opt.onProgress(tried, total);
+					if(stopped) return done(stopped);
+					setTimeout(step, opt.delay);
+				} catch(err){ fail(err); }
+			}
+			step();
+		});
+	}
+
+	window.dsvCases = {inputs: inputs, search: search};
 })();
